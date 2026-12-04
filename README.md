@@ -5,9 +5,10 @@ Outside is an 82.0 mm cube with mitred edges, carrying the same 54 marker tiles 
 The 1/4"-20 tripod thread is copied unchanged from the original model.
 
 ## Print
-1. Print `out/fit_joint_coupons.3mf` first (about 22 min, 6 g). Each key/slot pair has 1-4 dimples = clearance 0.10 / 0.15 / 0.20 / 0.25 mm per side.
-   Slide each pair together. Pick the tightest pair that slides by hand without wobble.
-2. If it is not 0.15 mm, rebuild: `.venv/bin/python make_outputs.py '{"clearance": 0.20}'`.
+1. Print `out/fit_joint_coupons.3mf` first (about 36 min, 13 g).
+   - Four short pairs (12 mm long): 1-4 dimples = sliding clearance 0.10 / 0.15 / 0.20 / 0.25 mm per side. Pick the tightest pair that slides by hand without wobble.
+   - Three longer pairs (22 mm long): the front-key lock. Push in, slide 8 mm down until it stops. 1-3 dimples = wedge press 0.04 / 0.08 / 0.12 mm. Pick the one that holds firmly and still pushes back up with a coin.
+2. If the picks are not 0.15 and 0.08, rebuild: `.venv/bin/python make_outputs.py '{"clearance": 0.20, "key_wedge_interference": 0.12}'`.
 3. Print `out/modular_cube_82mm.3mf` (Bambu X1C, PLA, two colours, outer faces down, no supports).
 
 ## Assemble (left panel = tripod thread)
