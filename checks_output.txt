@@ -1,0 +1,21 @@
+PASS watertight left | watertight=True genus=0 volume=24657.4 mm3
+PASS watertight right | watertight=True genus=0 volume=20103.1 mm3
+PASS watertight front | watertight=True genus=0 volume=21298.7 mm3
+PASS watertight back | watertight=True genus=0 volume=21503.5 mm3
+PASS watertight bottom | watertight=True genus=0 volume=21503.5 mm3
+PASS watertight top | watertight=True genus=0 volume=21151.8 mm3
+PASS assembled pairwise intersection (wedge off) = 0 mm3 | all 15 pairs 0.0000 mm3
+PASS minimum gap between touching panels >= seat clearance | smallest: right-top 0.030 mm, right-bottom 0.030 mm, right-back 0.030 mm, left-bottom 0.030 mm, left-back 0.030 mm, left-top 0.030 mm ... largest touching pair front-bottom 0.150 mm
+PASS outer box 82.0 +/- 0.05 mm (boss and keys inside) | bbox min [0.0, 0.0, 0.0] max [82.0, 82.0, 82.0]
+PASS no slot breaks through an outer face | every face within seam allowance (right face seams 51.1 / 68.5 mm2)
+PASS mobility: only the front key moves, only up (+z) | free moves: front +z
+PASS sweep bottom (slides in from the front along left/right), 91 poses | collisions: none, 0.0000 mm3 at every pose
+PASS sweep back (slides down, lands on bottom mitre), 91 poses | collisions: none, 0.0000 mm3 at every pose
+PASS sweep top (slides in from the front, lands on back mitre), 91 poses | collisions: none, 0.0000 mm3 at every pose
+PASS sweep front (pushed straight in 8 mm high, then slid down 8 mm), 54 poses | collisions: none, 0.0000 mm3 at every pose
+PASS no overhang steeper than 45 deg in print pose (normal z >= -0.7072) | left: min nz -0.7071, steeper area 0.000 mm2, height 14.0 mm; right: min nz -0.7071, steeper area 0.000 mm2, height 7.09 mm; front: min nz -0.7071, steeper area 0.000 mm2, height 8.06 mm; back: min nz -0.7071, steeper area 0.
+PASS joint walls, lip and neck >= 1.2 mm | {"lip_thickness_mm": 1.275, "neck_width_mm": 2.0, "head_depth_mm": 1.2, "slot_to_outer_face_wall_mm": 1.202, "slot_to_rail_top_wall_mm": 1.25, "rail_reach_from_each_outer_face_mm": 11.284, "rail_gap_at_corners_mm": 0.716}
+PASS marker tiles match the folded original (sym diff ~0) and sit inside their panel | A->left: tiles 1189.0 mm3, sym diff 0.0000, outside panel 0.0000; E->right: tiles 1408.6 mm3, sym diff 0.0000, outside panel 0.0000; B->bottom: tiles 1470.5 mm3, sym diff 0.0000, outside panel 0.0000; C->back: til
+PASS tripod thread region identical to original (sym diff < 0.01 mm3); pitch and diameters within 0.05 mm | sym diff 0.0000 mm3 (region volume 5825.7 mm3); new pitch 1.2695 (orig 1.2695), minor 5.194 (orig 5.194), major 6.936 (orig 6.936)
+PASS joint fit coupons watertight, zero overlap, gap equals clearance | 0.10: watertight True, overlap 0.0000 mm3, gap 0.100 mm; 0.15: watertight True, overlap 0.0000 mm3, gap 0.150 mm; 0.20: watertight True, overlap 0.0000 mm3, gap 0.200 mm; 0.25: watertight True, overlap 0.0000 mm3, gap 0.250 mm
+SUMMARY 20 of 20 checks passed

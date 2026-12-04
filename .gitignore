@@ -1,0 +1,6 @@
+.venv/
+build/
+sliced/
+original/unz/
+__pycache__/
+*.stl
