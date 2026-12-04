@@ -2,7 +2,7 @@
 import os, zipfile, json
 import numpy as np, manifold3d as mf, trimesh
 from modular_cube import CubeBuilder, FACES, load_original, to_trimesh, print_pose
-from coupons import joint_pair, JOINT_CLEARANCES, A_PRINT, B_PRINT
+from coupons import joint_pair, front_key_pair, JOINT_CLEARANCES, WEDGE_INTERFERENCES, A_PRINT, B_PRINT
 
 ORIGINAL = 'original/folding_cube_82mm.3mf'
 WHITE_EXTRUDER, BLACK_EXTRUDER = 2, 1      # as in the original project (filament 1 black, filament 2 white)
@@ -73,6 +73,10 @@ if __name__ == '__main__':
         A, B = joint_pair(c, i)
         cobjs.append((f'joint_{c:.2f}mm_key_piece', [('white', on_plate(A.transform(A_PRINT), 30 + 22 * i, 75), WHITE_EXTRUDER)]))
         cobjs.append((f'joint_{c:.2f}mm_slot_piece', [('white', on_plate(B.transform(B_PRINT), 30 + 22 * i, 100), WHITE_EXTRUDER)]))
+    for i, w in enumerate(WEDGE_INTERFERENCES):
+        A, B = front_key_pair(w, i)
+        cobjs.append((f'front_key_wedge_{w:.2f}mm_key_piece', [('white', on_plate(A.transform(A_PRINT), 150 + 30 * i, 75), WHITE_EXTRUDER)]))
+        cobjs.append((f'front_key_wedge_{w:.2f}mm_slot_piece', [('white', on_plate(B.transform(B_PRINT), 150 + 30 * i, 110), WHITE_EXTRUDER)]))
     write_3mf('out/fit_joint_coupons.3mf', cobjs)
     for p in ('out/modular_cube_82mm.3mf', 'out/fit_joint_coupons.3mf'):
         sc = trimesh.load(p)

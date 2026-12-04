@@ -197,6 +197,28 @@ class CubeBuilder:
     def segment_starts(self):
         P = self.P; return [P['rail_end_gap'] + i * P['key_segment_pitch'] for i in range(P['key_segments'])]
 
+    def bayonet_parts(self, M, starts, s_lo):
+        """Front-key joint: short key segments (wedged at their top end), a slot under the lip for the slide,
+        and an entry gap in the lip above each seated segment. Returns (key solids for A, cut solids for B)."""
+        P, c = self.P, self.c; hl, slide = P['key_segment_length'], P['key_slide']
+        neck, head = self.key_rects(); slot_neck, slot_head = self.slot_rects()
+        wedge = (c + P['key_wedge_interference']) if self.wedge else 0.0
+        _, head_wedged = self.key_rects(0.0, wedge, 0.0)
+        keys, cuts = [], []
+        for z in starts:
+            keys.append(self.prism(M, self.rect(*neck[:2], *neck[2:]), z, z + hl))
+            keys.append(self.tapered_box(M, head, z, head_wedged, z + hl))   # widest at the top (trailing) end
+        s_hi = starts[-1] + hl + slide + c
+        cuts += [self.prism(M, self.rect(*slot_neck[:2], *slot_neck[2:]), s_lo, s_hi),
+                 self.prism(M, self.rect(*slot_head[:2], *slot_head[2:]), s_lo, s_hi)]
+        for z in starts:
+            # entry gap: everything the key segment passes through while being pushed in along -u;
+            # its far side rises at 45 degrees (constant p) so the slot panel has no flat ceiling
+            p0, p1, q0 = slot_head[0], slot_head[1], slot_head[2]; q_end = 1.0
+            gap = [(p0, q0), (p1, q0), (p1, q_end), (p0 + q0 - q_end, q_end)]
+            cuts.append(self.prism(M, gap, z + slide - c, z + slide + hl + c))
+        return keys, cuts
+
     def edge_parts(self, edge):
         """Return (parts added to A, parts added to B, parts cut from B)."""
         P, S, c = self.P, self.S, self.c; e0 = P['rail_end_gap']
@@ -230,23 +252,8 @@ class CubeBuilder:
         else:  # bayonet: short key segments, gaps in the lips, short slide down
             addA = [self.rail(M, 'A', e0, S - e0)]
             addB = [self.rail(M, 'B', e0, S - e0)]
-            hl, slide = P['key_segment_length'], P['key_slide']
-            wedge = (c + P['key_wedge_interference']) if self.wedge else 0.0
-            _, head_wedged = self.key_rects(0.0, wedge, 0.0)
-            starts = self.segment_starts()
-            for z in starts:
-                addA.append(self.prism(M, self.rect(*neck[:2], *neck[2:]), z, z + hl))
-                addA.append(self.tapered_box(M, head, z, head_wedged, z + hl))   # widest at the top (trailing) end
-            s_lo, s_hi = e0 - c - P['stop_extra'], starts[-1] + hl + slide + c
-            cutB += [self.prism(M, self.rect(*slot_neck[:2], *slot_neck[2:]), s_lo, s_hi),
-                     self.prism(M, self.rect(*slot_head[:2], *slot_head[2:]), s_lo, s_hi)]
-            shift = P['neck_length'] + P['head_depth'] + 2 * c + 1.0   # sweep along -u until clear of B
-            for z in starts:
-                # entry gap: everything the key segment passes through while being pushed in along -u;
-                # its far side rises at 45 degrees (constant p) so the slot panel has no flat ceiling
-                p0, p1, q0 = slot_head[0], slot_head[1], slot_head[2]; q_end = 1.0
-                gap = [(p0, q0), (p1, q0), (p1, q_end), (p0 + q0 - q_end, q_end)]
-                cutB.append(self.prism(M, gap, z + slide - c, z + slide + hl + c))
+            keys, cuts = self.bayonet_parts(M, self.segment_starts(), e0 - c - P['stop_extra'])
+            addA += keys; cutB += cuts
         return addA, addB, cutB
 
     # ---------- panels ----------

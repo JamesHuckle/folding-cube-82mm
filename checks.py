@@ -154,11 +154,21 @@ report('tripod thread region identical to original (sym diff < 0.01 mm3); pitch 
        sym < 0.01 and abs(best[1] - 1.2695) < 0.05 and abs(2 * tr.min() - 5.194) < 0.05 and abs(2 * tr.max() - 6.936) < 0.05,
        f'sym diff {sym:.4f} mm3 (region volume {orig_region.volume():.1f} mm3); new pitch {best[1]:.4f} (orig 1.2695), minor {2*tr.min():.3f} (orig 5.194), major {2*tr.max():.3f} (orig 6.936)')
 # 10. fit coupons
-from coupons import joint_pair, JOINT_CLEARANCES
+from coupons import joint_pair, front_key_pair, JOINT_CLEARANCES, WEDGE_INTERFERENCES
 cc = []
 for i, cl in enumerate(JOINT_CLEARANCES):
     A, Bp = joint_pair(cl, i)
     cc.append(f'{cl:.2f}: watertight {to_trimesh(A).is_watertight and to_trimesh(Bp).is_watertight}, overlap {(A ^ Bp).volume():.4f} mm3, gap {A.min_gap(Bp, 1.0):.3f} mm')
 report('joint fit coupons watertight, zero overlap, gap equals clearance', all('True' in x for x in cc) and all('overlap 0.0000' in x for x in cc), '; '.join(cc))
+
+fk = []
+for i, w in enumerate(WEDGE_INTERFERENCES):
+    A0, B0 = front_key_pair(w, i, wedge=False); A1, B1 = front_key_pair(w, i, wedge=True)
+    path = [[x, 0, 8.0] for x in np.linspace(-12, 0, 13)] + [[0, 0, z] for z in np.linspace(8, 0, 33)]
+    hits0 = [p for p in path if (A0.translate(p) ^ B0).volume() > 1e-6]
+    press = [(round(p[2], 2), round((A1.translate(p) ^ B1).volume(), 4)) for p in path[13:] if (A1.translate(p) ^ B1).volume() > 1e-6]
+    fk.append(f'wedge {w:.2f}: watertight {to_trimesh(A1).is_watertight and to_trimesh(B1).is_watertight}, collisions without wedge {len(hits0)} of {len(path)} poses, '
+              f'press starts {press[0][0] if press else "never"} mm above seat, {press[-1][1] if press else 0} mm3 at seat')
+report('front-key coupons: push in + 8 mm slide clear, wedge presses only near the seat', all('collisions without wedge 0' in x and 'True' in x and 'never' not in x for x in fk), '; '.join(fk))
 
 print('SUMMARY', sum(results), 'of', len(results), 'checks passed')
