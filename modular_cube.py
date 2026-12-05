@@ -28,17 +28,21 @@ PARAMETERS = dict(
     panel_thickness=3.0,
     mitre_gap=0.20,              # designed gap across every mitre
     joint_clearance=0.20,        # every sliding gap, per side: fin in loop, clip in slot, clip clear of its ridge
-    fin_thickness=1.6, fin_length=4.0, fin_height=5.0,   # fin on the later panel, rising from its inner face
-    fin_bridge_gap=0.20,         # gap from the fin's top to the loop bridge (coupon tests 0.20 / 0.30 / 0.40 against bridge sag)
-    loop_wall=1.2, loop_depth=4.0,                       # posts and bridge of the loop on the earlier panel
-    clip_edge_fin_offset=20.0,   # on the four clipped edges the fins sit 20 mm either side of the clip
-    clip_thickness=3.0,          # flat clip, printed lying down
-    clip_arm_thickness=1.2, clip_arm_length=12.0,        # each bending arm: 1.2 mm thick, 12 mm free length
-    clip_stem_width=3.0, clip_barb_length=2.0,
+    fin_thickness=3.0, fin_length=4.4, fin_height=6.0,   # fin on the later panel, rising from its inner face
+    fin_bridge_gap=0.20,         # gap from the fin's top to the loop bridge (coupon tests 0.20 / 0.40 / 0.60 against bridge sag)
+    root_gusset=0.6,             # 45-degree fillet-like chamfer round the root of every fin and loop post (narrows going up)
+    loop_wall=2.0, loop_depth=4.0,                       # posts and bridge of the loop on the earlier panel
+    fin_offset=14.0,             # two fins on every plain edge, 14 mm either side of the middle
+    clip_edge_fin_offset=30.0,   # on the four clipped edges the two fins sit 30 mm either side of the clip
+    clip_thickness=4.0,          # flat clip, printed lying down: the width of each bending arm
+    clip_arm_thickness=2.0, clip_arm_length=15.0,        # each bending arm: 2.0 mm thick, 15 mm free length after its fillet
+    clip_root_fillet=1.0,        # round fillet where each arm leaves the clip's centre block (half the arm thickness)
+    clip_stem_width=4.0, clip_barb_length=3.0,
     clip_barb_overlap=0.7,       # barb reaches 0.7 mm under the ridge top (most the arm ever bends)
-    clip_holder_length=3.0, clip_holder_wall=1.2, clip_grip=1.0,
-    ridge_height=1.0, ridge_top_width=1.0,               # 45-degree ridge on the neighbour panel
+    clip_holder_length=3.0, clip_holder_wall=2.0, clip_grip=1.0,
+    ridge_height=1.6, ridge_top_width=2.0,               # 45-degree ridge on the neighbour panel
     clip_max_strain=0.01,        # James: about 1 % peak strain or less, zero once seated
+    min_load_path=2.0,           # James: nothing in a load path thinner than 2.0 mm (the bending arm is exactly 2.0)
     clip_spares=2,
     notch_width=14.0, notch_depth=2.0,   # coin slot: front panel's bottom edge cut back 2 mm over 14 mm
     boss_copy_radius=11.85,      # 1/4"-20 tripod thread boss copied unchanged from the original model
@@ -50,6 +54,20 @@ ORDER = ['bottom', 'left', 'right', 'back', 'top', 'front']   # assembly order; 
 EDGES = [(a, b) for i, a in enumerate(ORDER) for b in ORDER[i + 1:] if FACES[a][0] != FACES[b][0]]
 # clipped edges: (receiver with the ridge, carrier with the clip) - the carrier is the later panel
 CLIP_EDGES = [('bottom', 'back'), ('back', 'top'), ('left', 'front'), ('right', 'front')]
+ASSEMBLY_TRAVEL = 20.0   # mm each panel slides in from, straight along its own normal (checked and drawn)
+
+
+def assembly_steps(panels, clips):
+    """The one assembly path: checks.py sweeps it and render.py draws it. Per panel in ORDER: the panels and clips already
+    in place, the clips it carries, and its outward normal (it goes on along minus that, and comes off along it)."""
+    steps = []
+    for i, f in enumerate(ORDER):
+        earlier = ORDER[:i]
+        steps.append(dict(panel=f, earlier=earlier, clips=[c for c in clips if c['carrier'] == f], out=outward(f),
+                          placed=[panels[g] for g in earlier] + [c['solid'] for c in clips if c['carrier'] in earlier]))
+    return steps
+
+
 CLIP_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)   # clip local (u, v, s) -> print (x=s, y=u, z=v)
 # original net face -> assembly role, and face-local (a, b, depth) -> assembly affine rows (S = cube size)
 ORIGINAL_FACE_ROLE = {'A': 'left', 'E': 'right', 'B': 'bottom', 'C': 'back', 'F': 'top', 'D': 'front'}
@@ -184,16 +202,18 @@ class CubeBuilder(PanelGeometry):
 
     def joint_layout(self):
         """Local (u, v, s) numbers shared by the cube, the coupons and the checks. A = earlier panel, B = later panel."""
-        P, t = self.P, self.t; c = P['joint_clearance']; H = P['ridge_height']; w = P['ridge_top_width']
+        P, t = self.P, self.t; c = P['joint_clearance']; H = P['ridge_height']; w = P['ridge_top_width']; g = P['root_gusset']
         fin_u0 = t + c; fin_u1 = fin_u0 + P['fin_thickness']
-        loop_v0 = t + c
+        loop_v0 = t + g + c + 0.1                           # the loop starts above the fin's root gusset
         ridge_v0 = t + c
         ridge_line = (t + H) + (ridge_v0 + H + w)          # the ridge's back face is the plane u + v = ridge_line
         barb_u = t + H - P['clip_barb_overlap']
         clip_v0 = ridge_line - barb_u + c * ROOT2           # barb corner exactly 0.2 mm clear of the back face
         arm_u0 = t + H + c; arm_u1 = arm_u0 + P['clip_arm_thickness']
-        holder_u0 = arm_u1 + c; holder_u1 = holder_u0 + P['clip_holder_length']
-        half_stem = P['clip_stem_width'] / 2; barb_s0 = half_stem + P['clip_arm_length']; barb_s1 = barb_s0 + P['clip_barb_length']
+        r = P['clip_root_fillet']
+        holder_u0 = arm_u1 + r + c; holder_u1 = holder_u0 + P['clip_holder_length']   # the clip's centre block stops 0.2 short of it
+        half_stem = P['clip_stem_width'] / 2; slot_half = half_stem + c; holder_half = slot_half + P['clip_holder_wall']
+        barb_s0 = holder_half + r + P['clip_arm_length']; barb_s1 = barb_s0 + P['clip_barb_length']
         return dict(fin_u0=fin_u0, fin_u1=fin_u1, fin_half=P['fin_length'] / 2, fin_v1=t + P['fin_height'],
                     window_u1=fin_u1 + P['fin_bridge_gap'], window_half=P['fin_length'] / 2 + c,
                     loop_u1=fin_u1 + P['fin_bridge_gap'] + P['loop_wall'],
@@ -201,10 +221,11 @@ class CubeBuilder(PanelGeometry):
                     bridge_span=P['fin_length'] + 2 * c,
                     ridge_v0=ridge_v0, ridge_top=t + H, ridge_line=ridge_line, ridge_half=barb_s1 + 0.5,
                     barb_u=barb_u, clip_v0=clip_v0, clip_v1=clip_v0 + P['clip_thickness'], arm_u0=arm_u0, arm_u1=arm_u1,
+                    block_top=arm_u1 + r, block_half=holder_half,
                     half_stem=half_stem, barb_s0=barb_s0, barb_s1=barb_s1, stem_u1=holder_u1 + P['clip_grip'],
-                    holder_u0=holder_u0, holder_u1=holder_u1, slot_half=half_stem + c, holder_half=half_stem + c + P['clip_holder_wall'],
+                    holder_u0=holder_u0, holder_u1=holder_u1, slot_half=slot_half, holder_half=holder_half,
                     slot_v0=clip_v0 - c, slot_v1=clip_v0 + P['clip_thickness'] + c,
-                    holder_v1=clip_v0 + P['clip_thickness'] + c + P['clip_holder_wall'], holder_bridge_span=2 * (half_stem + c),
+                    holder_v1=clip_v0 + P['clip_thickness'] + c + P['clip_holder_wall'], holder_bridge_span=2 * slot_half,
                     barb_deflection=t + H - barb_u)
 
     def clip_strain(self, deflection=None):
@@ -212,24 +233,48 @@ class CubeBuilder(PanelGeometry):
         P = self.P; d = self.joint_layout()['barb_deflection'] if deflection is None else deflection
         return 1.5 * P['clip_arm_thickness'] * d / P['clip_arm_length'] ** 2
 
+    @staticmethod
+    def frustum(M, bottom, top, v0, v1):
+        """solid between rectangle bottom=(u0, u1, s0, s1) at height v0 and rectangle top at v1 (local frame, then M)"""
+        pts = [(u, v, s_) for (u0, u1, s0, s1), v in ((bottom, v0), (top, v1)) for u in (u0, u1) for s_ in (s0, s1)]
+        return mf.Manifold.hull_points(pts).transform(M)
+
     def fin_parts(self, M, sc):
-        """Fin joint at s = sc in edge frame M: (loop solids for A, fin solid for B)."""
-        L = self.joint_layout(); t = self.t
-        posts = [self.box(M, t - 0.01, L['loop_u1'], L['loop_v0'], L['loop_v1'], s0, s1)
-                 for s0, s1 in ((sc - L['post_half'], sc - L['window_half']), (sc + L['window_half'], sc + L['post_half']))]
+        """Fin joint at s = sc in edge frame M: (loop solids for A, fin solids for B). The fin and the loop posts each get a
+        45-degree root gusset on their free sides, so their root section is bigger and nothing overhangs."""
+        L = self.joint_layout(); t = self.t; g = self.P['root_gusset']
+        posts, gussets = [], []
+        for sgn in (-1, 1):
+            inner, outer = sc + sgn * L['window_half'], sc + sgn * L['post_half']
+            s0, s1 = sorted((inner, outer)); g0, g1 = sorted((inner, outer + sgn * g))
+            posts.append(self.box(M, t - 0.01, L['loop_u1'], L['loop_v0'], L['loop_v1'], s0, s1))
+            # in the A frame the post's height is u: gusset on its outer side and its +v side (inside of the cube)
+            pts = [(u, v, s_) for u, (va, vb, sa, sb) in ((t - 0.01, (L['loop_v0'], L['loop_v1'] + g, g0, g1)),
+                                                           (t + g, (L['loop_v0'], L['loop_v1'], s0, s1)))
+                   for v in (va, vb) for s_ in (sa, sb)]
+            gussets.append(mf.Manifold.hull_points(pts).transform(M))
         bridge = self.box(M, L['window_u1'], L['loop_u1'], L['loop_v0'], L['loop_v1'], sc - L['post_half'], sc + L['post_half'])
         fin = self.box(M, L['fin_u0'], L['fin_u1'], t - 0.01, L['fin_v1'], sc - L['fin_half'], sc + L['fin_half'])
-        return posts + [bridge], [fin]
+        fin_gusset = self.frustum(M, (L['fin_u0'], L['fin_u1'] + g, sc - L['fin_half'] - g, sc + L['fin_half'] + g),
+                                  (L['fin_u0'], L['fin_u1'], sc - L['fin_half'], sc + L['fin_half']), t - 0.01, t + g)
+        return posts + gussets + [bridge], [fin, fin_gusset]
 
     def clip_local(self, sc=0.0):
-        """One clip in the local edge frame (u, v, s) at s = sc, seated: a T of boxes, all the same 3 mm thick in v."""
-        L = self.joint_layout(); v0, v1 = L['clip_v0'], L['clip_v1']
-        I = np.eye(4)[:3]
-        parts = [self.box(I, L['arm_u0'], L['stem_u1'], v0, v1, sc - L['half_stem'], sc + L['half_stem']),
-                 self.box(I, L['arm_u0'], L['arm_u1'], v0, v1, sc - L['barb_s1'], sc + L['barb_s1'])]
-        parts += [self.box(I, L['barb_u'], L['arm_u0'] + 0.01, v0, v1, s0, s1)
-                  for s0, s1 in ((sc - L['barb_s1'], sc - L['barb_s0']), (sc + L['barb_s0'], sc + L['barb_s1']))]
-        return mf.Manifold.batch_boolean(parts, mf.OpType.Add)
+        """One clip in the local edge frame (u, v, s) at s = sc, seated. A flat T profile in (u, s), clip_thickness deep in v:
+        stem, a centre block that stops against the holder, two 2.0 mm arms with round root fillets, a barb on each end."""
+        L = self.joint_layout(); r = self.P['clip_root_fillet']; CS = mf.CrossSection
+        rect = lambda u0, u1, s0, s1: CS.square([u1 - u0, s1 - s0]).translate([u0, s0])
+        prof = [rect(L['arm_u0'], L['stem_u1'], -L['half_stem'], L['half_stem']),
+                rect(L['arm_u0'], L['arm_u1'], -L['barb_s1'], L['barb_s1']),
+                rect(L['arm_u1'] - 0.01, L['block_top'], -L['block_half'], L['block_half'])]
+        for sgn in (-1, 1):
+            s_in = sgn * L['block_half']; s_out = sgn * (L['block_half'] + r)
+            corner = rect(L['arm_u1'] - 0.01, L['arm_u1'] + r, min(s_in, s_out), max(s_in, s_out))
+            prof.append(corner - CS.circle(r, 96).translate([L['arm_u1'] + r, s_out]))
+            prof.append(rect(L['barb_u'], L['arm_u0'] + 0.01, *sorted((sgn * L['barb_s0'], sgn * L['barb_s1']))))
+        shape = CS.batch_boolean(prof, mf.OpType.Add)
+        T = np.array([[1, 0, 0, 0], [0, 0, 1, L['clip_v0']], [0, 1, 0, sc]], float)   # (u, s, depth) -> (u, v, s)
+        return shape.extrude(self.P['clip_thickness']).transform(T)
 
     def clip_parts(self, M, sc):
         """Clip joint at s = sc: (ridge for A, slotted holder for B, clip solid, barb solids)."""
@@ -260,7 +305,8 @@ class CubeBuilder(PanelGeometry):
         clipped = set(CLIP_EDGES)
         for A, B in EDGES:
             M = self.edge_matrix(A, B); sc = S / 2
-            fin_at = [sc - P['clip_edge_fin_offset'], sc + P['clip_edge_fin_offset']] if (A, B) in clipped else [sc]
+            offset = P['clip_edge_fin_offset'] if (A, B) in clipped else P['fin_offset']
+            fin_at = [sc - offset, sc + offset]
             for s in fin_at:
                 loop, fin = self.fin_parts(M, s); adds[A] += loop; adds[B] += fin
             if (A, B) in clipped:

@@ -23,8 +23,8 @@ if __name__ == '__main__':
             m = part.transform(T); bb = np.array(m.bounding_box()); plate.append((m.translate([x - bb[0], -bb[1], -bb[2]]), tint)); x += bb[3] - bb[0] + 5
         if clip_i is not None:
             c = b_i.clip_local().transform(CLIP_PRINT); bb = np.array(c.bounding_box())
-            for k in range(2): plate.append((c.translate([x - bb[0], 10 * k - bb[1], -bb[2]]), CLIP_TINT))
+            plate.append((c.translate([x - bb[0], -bb[1], -bb[2]]), CLIP_TINT))
             x += bb[3] - bb[0] + 5
     scene('pictures/9_coupon_plate.png', plate, [(-2, 160), (-2, 44), (0, 12)], elev=50, azim=-70, size=(11, 6),
-          title='Coupons as printed (19 min): pair 1 clipped edge + 2 clips; pairs 2-3 fin and loop,\n0.40 / 0.60 mm above the fin; dimples 1-3 = pair number')
+          title='Coupons as printed: pair 1 clipped edge + its clip; pairs 2-3 fin and loop,\n0.40 / 0.60 mm above the fin; dimples 1-3 = pair number')
     print('wrote coupon pictures')

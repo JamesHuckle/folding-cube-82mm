@@ -108,7 +108,7 @@ def _layer_polygons(part, z):
     polys = []
     for ring in part.slice(z).to_polygons():
         p = np.asarray(ring)
-        if len(p) >= 3: polys.append(Polygon(p))
+        if len(p) >= 3: polys.append(Polygon(p).simplify(1e-4))   # drops in-line vertices, which upset the opening test
     # even-odd: outer rings and holes come together from to_polygons
     shape = Polygon()
     for p in sorted(polys, key=lambda q: -abs(q.area)):
@@ -126,7 +126,7 @@ def thin_report(part, exclude_xy=None, min_feature=MIN_FEATURE, corner_allowance
         shape = _layer_polygons(part, z)
         if shape.is_empty: continue
         opened = shape.buffer(-r, join_style=2).buffer(r, join_style=1)
-        lost = shape.difference(opened)
+        lost = shape.difference(opened).buffer(-1e-3).buffer(1e-3)   # split corner bits joined only by zero-width round-off slivers
         if exclude_xy is not None: lost = lost.difference(exclude_xy)
         pieces = list(lost.geoms) if hasattr(lost, 'geoms') else [lost]
         for g in pieces:

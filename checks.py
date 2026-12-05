@@ -2,7 +2,7 @@
 import ast, json, math, re, subprocess, sys, itertools
 import numpy as np, manifold3d as mf
 from shapely.geometry import Point
-from modular_cube import (CubeBuilder, PARAMETERS, FACES, ORDER, EDGES, CLIP_EDGES, CLIP_PRINT, load_original, to_manifold, to_trimesh,
+from modular_cube import (assembly_steps, ASSEMBLY_TRAVEL, CubeBuilder, PARAMETERS, FACES, ORDER, EDGES, CLIP_EDGES, CLIP_PRINT, load_original, to_manifold, to_trimesh,
                           print_pose, outward, face_local_to_assembly, invert_affine, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES,
                           ORIGINAL_BOSS_CENTRE)
 from printability import overhang_report, thin_report, clearance_report, bridge_rule_test_parts, printed_underside, MIN_CLEARANCE, MIN_ANCHOR, MAX_BRIDGE
@@ -136,7 +136,7 @@ report('free play per seated panel: at most 0.30 mm outward and 0.45 mm sideways
 # 6. assembly path, in order: each panel (carrying its clips) slides in from 20 mm out along its normal, 0.25 mm steps, with every
 #    earlier panel and clip in place. Only clip barbs may touch, only their own ridge; measure how far each barb must bend (+u)
 #    to pass. Taking apart is the same path in reverse.
-def sweep(body, barbs, bend_dirs, static, direction, travel=20.0):
+def sweep(body, barbs, bend_dirs, static, direction, travel=ASSEMBLY_TRAVEL):
     poses = np.arange(0.25, travel + 0.01, 0.25)
     body_hits = [d for d in poses if hit(body.translate((direction * d).tolist()), static)]
     barb_hits = [d for d in poses if any(hit(b.translate((direction * d).tolist()), static) for b in barbs)]
@@ -148,15 +148,14 @@ def sweep(body, barbs, bend_dirs, static, direction, travel=20.0):
                 bend = dd; break
     return body_hits, barb_hits, bend
 rows, ok6, bends = [], True, []
-for i, f in enumerate(ORDER):
-    earlier = ORDER[:i]
-    static = union([panels[g] for g in earlier] + [c['solid'] for c in clips if c['carrier'] in earlier])
-    barbs = [b for c in carried[f] for b in c['barbs']]
-    dirs = [c['frame'][:, 0] for c in carried[f] for _ in c['barbs']]
-    body = union([panels[f]] + [c['solid'] - union(c['barbs']) for c in carried[f]])
+for step in assembly_steps(panels, clips):
+    f = step['panel']; static = union(step['placed'])
+    barbs = [b for c in step['clips'] for b in c['barbs']]
+    dirs = [c['frame'][:, 0] for c in step['clips'] for _ in c['barbs']]
+    body = union([panels[f]] + [c['solid'] - union(c['barbs']) for c in step['clips']])
     if static.is_empty(): rows.append(f'{f}: first, nothing to hit'); continue
-    body_hits, barb_hits, bend = sweep(body, barbs, dirs, static, outward(f))
-    expect_latch = bool(carried[f])
+    body_hits, barb_hits, bend = sweep(body, barbs, dirs, static, step['out'])
+    expect_latch = bool(step['clips'])
     ok = not body_hits and (bool(barb_hits) == expect_latch) and (not expect_latch or (bend is not None and bend <= L['barb_deflection'] + 0.05))
     ok6 &= ok
     if bend: bends.append(bend)
@@ -204,11 +203,67 @@ report('printability: no downward face flatter than 60 deg (bridges <= 5 mm allo
 kind = lambda x: 'loop' if abs(x['height_mm'] - L['window_u1']) < 0.05 else ('clip slot' if abs(x['height_mm'] - L['slot_v1']) < 0.05 else 'other')
 table = sorted(bridge_table, key=lambda r: (kind(r[1]), r[0]))
 counts = {k: sum(kind(x) == k for _, x in table) for k in ('loop', 'clip slot', 'other')}
-report(f'bridges: all {len(table)} (16 loops, 4 clip slots) have solid >= {MIN_ANCHOR} mm under both ends and span <= {MAX_BRIDGE:.0f} mm',
-       counts == {'loop': 16, 'clip slot': 4, 'other': 0} and all(min(x['end_support_mm']) >= MIN_ANCHOR and x['span_mm'] <= MAX_BRIDGE for _, x in table),
+report(f'bridges: all {len(table)} ({counts["loop"]} loops, {counts["clip slot"]} clip slots) have solid >= {MIN_ANCHOR} mm under both ends and span <= {MAX_BRIDGE:.0f} mm',
+       counts == {'loop': 2 * len(EDGES), 'clip slot': len(CLIP_EDGES), 'other': 0} and all(min(x['end_support_mm']) >= MIN_ANCHOR and x['span_mm'] <= MAX_BRIDGE for _, x in table),
        '; '.join(f"{f} {kind(x)} at z {x['height_mm']} xy {x['at_xy']}: span {x['span_mm']} mm, ends {x['end_support_mm'][0]} / {x['end_support_mm'][1]} mm"
                  for f, x in table))
 bridge_table.clear()
+
+# 8c. load paths: nothing that carries load thinner than 2.0 mm (James). Each load-carrying feature alone, in its print pose,
+#     every layer opened with a 2.0 mm disc; known answers first: a 1.9 mm wall must fail, a 2.0 mm wall must pass.
+from coupons import EDGE_FRAME, RECEIVER_PRINT, CARRIER_PRINT
+LP = P['min_load_path']; corner = 0.1 * (LP / 0.8) ** 2          # same corner allowance as the 0.8 mm test, scaled to the disc
+wall = lambda w: mf.Manifold.cube([w, 6.0, 3.0])
+known = {w: thin_report(wall(w), min_feature=LP, corner_allowance=corner)['ok'] for w in (1.9, 2.0)}
+loop_parts, fin_parts_ = B.fin_parts(EDGE_FRAME, 0.0)
+ridge_, holder_, clip_, barbs_ = B.clip_parts(EDGE_FRAME, 0.0)
+features = {'fin with root gusset': (union(fin_parts_), CARRIER_PRINT), 'loop posts, gussets and bridge': (union(loop_parts), RECEIVER_PRINT),
+            'ridge': (union(ridge_), RECEIVER_PRINT), 'clip holder (walls and cap)': (union(holder_), CARRIER_PRINT),
+            'clip stem, centre block and arms (barbs apart)': (clip_ - union(barbs_), CLIP_PRINT)}
+lp_rows, lp_ok = [], known == {1.9: False, 2.0: True}
+for name, (m, T) in features.items():
+    t_ = thin_report(m.transform(T), min_feature=LP, corner_allowance=corner)
+    lp_ok &= t_['ok']; lp_rows.append(f"{name}: {t_['count']} thin layers")
+lp_ok &= P['clip_barb_length'] >= 1.5 and P['clip_arm_thickness'] >= LP and P['ridge_top_width'] >= LP
+report(f'load paths: no fin, loop post or bridge, ridge, clip holder, clip stem or arm thinner than {LP} mm (1.9 mm test wall fails, 2.0 passes)',
+       lp_ok, f"known answers {known}; " + '; '.join(lp_rows) + f"; barb body {P['clip_barb_length']} mm long (>= 1.5), arm {P['clip_arm_thickness']} mm")
+
+# 8d. strength before / after (James, 5 Dec 21:37): per edge, the fins' root area and section modulus must be at least 3x the thin
+#     version's. Section of a rectangle b wide (along the load-free side) and h deep (in the bending direction): area b h, Z = b h^2 / 6.
+BEFORE = dict(fin_thickness=1.6, fin_length=4.0, root_gusset=0.0, loop_wall=1.2, loop_depth=4.0, clip_thickness=3.0,
+              clip_arm_thickness=1.2, clip_arm_length=12.0, clip_stem_width=3.0, clip_holder_wall=1.2, ridge_height=1.0,
+              ridge_top_width=1.0, fins_plain_edge=1, fins_clip_edge=2, clip_root_fillet=0.0)
+def sections(Q, fins_plain, fins_clip):
+    g = Q['root_gusset']; b, h = Q['fin_length'], Q['fin_thickness']
+    fin_root = ((b + 2 * g) * (h + g), (b + 2 * g) * (h + g) ** 2 / 6); fin_top = (b * h, b * h ** 2 / 6)
+    post_root = ((Q['loop_wall'] + g) * (Q['loop_depth'] + g), (Q['loop_depth'] + g) * (Q['loop_wall'] + g) ** 2 / 6)
+    arm = (Q['clip_thickness'] * Q['clip_arm_thickness'], Q['clip_thickness'] * Q['clip_arm_thickness'] ** 2 / 6)
+    return {'fin, at its root (with gusset)': (h, *fin_root), 'fin, just above the gusset': (h, *fin_top),
+            'fins per plain edge, root': (h, fins_plain * fin_root[0], fins_plain * fin_root[1]),
+            'fins per clipped edge, root': (h, fins_clip * fin_root[0], fins_clip * fin_root[1]),
+            'fins per clipped edge, above gusset': (h, fins_clip * fin_top[0], fins_clip * fin_top[1]),
+            'loop post (each of 2), root': (Q['loop_wall'], *post_root),
+            'clip arm (bending, 1 of 2 per clip)': (Q['clip_arm_thickness'], *arm),
+            'clip stem': (Q['clip_stem_width'], Q['clip_stem_width'] * Q['clip_thickness'], Q['clip_thickness'] * Q['clip_stem_width'] ** 2 / 6),
+            'ridge (per mm of length)': (Q['ridge_height'], Q['ridge_top_width'] + 2 * Q['ridge_height'], None)}
+before = sections(dict(P, **BEFORE), BEFORE['fins_plain_edge'], BEFORE['fins_clip_edge'])
+after = sections(P, 2, 2)
+strain_before = 1.5 * BEFORE['clip_arm_thickness'] * L['barb_deflection'] / BEFORE['clip_arm_length'] ** 2
+table = ['| Feature | Thickness before -> after (mm) | Root area before -> after (mm2) | ratio | Section modulus before -> after (mm3) | ratio |',
+         '|---|---|---|---|---|---|']
+for k in after:
+    (tb, ab, zb), (ta, aa, za) = before[k], after[k]
+    table.append(f"| {k} | {tb:.1f} -> {ta:.1f} | {ab:.1f} -> {aa:.1f} | {aa / ab:.2f}x | " + (f"{zb:.2f} -> {za:.2f} | {za / zb:.2f}x |" if zb else '- | - |'))
+open('checks_strength_table.md', 'w').write('\n'.join(table) + '\n')
+per_edge = [k for k in after if k.startswith('fins per') and 'root' in k]
+strength_ok = all(after[k][1] / before[k][1] >= 3 and after[k][2] / before[k][2] >= 3 for k in per_edge) \
+    and after['fins per clipped edge, above gusset'][2] / before['fins per clipped edge, above gusset'][2] >= 3 \
+    and P['clip_arm_length'] >= 14.5 and P['clip_root_fillet'] >= P['clip_arm_thickness'] / 2 and P['ridge_height'] >= 1.5 \
+    and P['clip_spares'] == 2 and B.clip_strain() <= P['clip_max_strain']
+report("strength: every edge's fins have >= 3x the root area and section modulus of the thin version (clipped edges also 3x modulus above the gusset); "
+       "clip arm >= 14.5 mm long with fillets >= half its thickness, ridge >= 1.5 mm, 2 spare clips",
+       strength_ok, '; '.join(f"{k}: area {after[k][1] / before[k][1]:.2f}x" + (f", modulus {after[k][2] / before[k][2]:.2f}x" if after[k][2] else '') for k in after)
+       + f"; clip strain {100 * strain_before:.2f} % -> {100 * B.clip_strain():.2f} %; bridge span {BEFORE['fin_length'] + 0.4:.1f} -> {L['bridge_span']:.1f} mm")
 
 # 9. the same check rejects the old T-key design James printed (proof it catches the real problem)
 from old_design import modular_cube_t_keys as old

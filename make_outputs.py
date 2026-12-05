@@ -58,12 +58,12 @@ def write_coupons():
     objs = []
     for i, gap in enumerate(FIN_BRIDGE_GAPS):
         receiver, carrier, clip, _, b = coupon(index=i)
-        rx, cx_, cy = (98, 115, 100) if i == 0 else (146 + 16 * i, 146 + 16 * i, 115)
+        rx, cx_, cy = (98, 115, 100) if i == 0 else (164 + 16 * i, 164 + 16 * i, 118)   # pairs 2-3 right of pair 1's carrier
         tag = f'pair{i + 1}_fin_gap_{gap:.2f}mm'
         objs.append((f'{tag}_receiver', [('white', on_plate(receiver.transform(RECEIVER_PRINT), rx, 100), WHITE_EXTRUDER)]))
         objs.append((f'{tag}_carrier', [('white', on_plate(carrier.transform(CARRIER_PRINT), cx_, cy), WHITE_EXTRUDER)]))
         if clip is not None:
-            objs += [(f'{tag}_clip_{k + 1}', [('white', on_plate(b.clip_local().transform(CLIP_PRINT), 115, 118 + 10 * k), WHITE_EXTRUDER)]) for k in range(2)]
+            objs += [(f'{tag}_clip_{k + 1}', [('white', on_plate(b.clip_local().transform(CLIP_PRINT), 115, 118 + 10 * k), WHITE_EXTRUDER)]) for k in range(1)]
     write_3mf(COUPONS_3MF, objs)
 
 
