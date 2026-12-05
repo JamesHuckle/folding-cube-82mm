@@ -1,9 +1,12 @@
-"""Fit-test coupon for the all-printed edge joint: a 42 mm long piece of one clipped edge, exactly as on the cube.
+"""Fit-test coupons for the all-printed edge joint, cut from the cube's real edge.
 
-Receiver piece (earlier panel): one fin loop and the 45-degree ridge. Carrier piece (later panel): one fin and the
-slotted clip holder. Plus two clips (one spare). Pieces print outer face down like the real panels; the clips print
-lying flat. Push the clip's stem into the carrier's slot, then press the carrier onto the receiver's edge:
-the fin enters the loop and the clip snaps behind the ridge. Pull the carrier straight off to undo it.
+Pair 1 (42 mm, one dimple): a clipped edge exactly as on the cube: receiver piece (earlier panel) with a fin loop and
+the 45-degree ridge, carrier piece (later panel) with a fin and the slotted clip holder, plus two clips (one spare).
+Pairs 2 and 3 (10 mm, two and three dimples): one fin and loop only, with 0.30 and 0.40 mm between the fin's top and
+the loop bridge (pair 1 has the cube's 0.20 mm), in case bridge sag closes the 0.20 mm gap.
+Pieces print outer face down like the real panels; the clips print lying flat. Push a clip's stem into the carrier's
+slot, then press the carrier onto the receiver's edge: the fin enters the loop and the clip snaps behind the ridge.
+Pull the carrier straight off to undo it.
 """
 import numpy as np, manifold3d as mf
 from modular_cube import CubeBuilder, ROOT2, CLIP_PRINT
@@ -11,16 +14,30 @@ from modular_cube import CubeBuilder, ROOT2, CLIP_PRINT
 EDGE_FRAME = np.eye(4)[:3]                                                    # local (u, v, s) -> (x, y, z)
 RECEIVER_PRINT = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]], float)  # receiver prints with u up
 CARRIER_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)   # carrier prints with v up
-WIDTH, LENGTH, CLIP_AT, FIN_AT = 11.5, 42.0, 17.0, 37.0
+WIDTH, CLIP_AT = 11.5, 17.0
+FIN_BRIDGE_GAPS = [0.20, 0.30, 0.40]          # pair index 0, 1, 2 = 1, 2, 3 dimples
+LENGTHS, FIN_AT = [42.0, 10.0, 10.0], [37.0, 5.5, 5.5]
 
 
-def coupon(overrides=None):
-    """(receiver piece, carrier piece, clip, barbs) in the assembled edge pose."""
-    b = CubeBuilder(overrides); t, h = b.t, b.h
-    receiver = mf.Manifold.cube([t, WIDTH, LENGTH]).trim_by_plane([-1 / ROOT2, 1 / ROOT2, 0], h)   # keep v - u >= h*sqrt2
-    carrier = mf.Manifold.cube([WIDTH, t, LENGTH]).trim_by_plane([1 / ROOT2, -1 / ROOT2, 0], h)    # keep u - v >= h*sqrt2
-    loop, fin = b.fin_parts(EDGE_FRAME, FIN_AT)
-    ridge, holder, clip, barbs = b.clip_parts(EDGE_FRAME, CLIP_AT)
-    receiver = mf.Manifold.batch_boolean([receiver] + loop + ridge, mf.OpType.Add)
-    carrier = mf.Manifold.batch_boolean([carrier] + fin + holder, mf.OpType.Add)
+def dimples(count, up_axis, top, across_axis, across_at, s_at):
+    """small 1.0 mm holes 0.5 mm deep in the inner face (vertical walls in print)"""
+    out = []
+    for i in range(count):
+        d = mf.Manifold.cylinder(0.5 + 0.01, 0.5, 0.5, 24)
+        pos = [0.0, 0.0, s_at + 1.8 * i]; pos[across_axis] = across_at
+        d = d.rotate([0, 90, 0]) if up_axis == 0 else d.rotate([-90, 0, 0])
+        pos[up_axis] = top - 0.5
+        out.append(d.translate(pos))
+    return mf.Manifold.batch_boolean(out, mf.OpType.Add)
+
+
+def coupon(overrides=None, index=0):
+    """Pair `index`: (receiver piece, carrier piece, clip or None, barbs, builder) in the assembled edge pose."""
+    b = CubeBuilder(dict(overrides or {}, fin_bridge_gap=FIN_BRIDGE_GAPS[index])); t, h = b.t, b.h; length = LENGTHS[index]
+    receiver = mf.Manifold.cube([t, WIDTH, length]).trim_by_plane([-1 / ROOT2, 1 / ROOT2, 0], h)   # keep v - u >= h*sqrt2
+    carrier = mf.Manifold.cube([WIDTH, t, length]).trim_by_plane([1 / ROOT2, -1 / ROOT2, 0], h)    # keep u - v >= h*sqrt2
+    loop, fin = b.fin_parts(EDGE_FRAME, FIN_AT[index])
+    ridge, holder, clip, barbs = b.clip_parts(EDGE_FRAME, CLIP_AT) if index == 0 else ([], [], None, [])
+    receiver = mf.Manifold.batch_boolean([receiver] + loop + ridge, mf.OpType.Add) - dimples(index + 1, 0, t, 1, 9.5, 1.5)
+    carrier = mf.Manifold.batch_boolean([carrier] + fin + holder, mf.OpType.Add) - dimples(index + 1, 1, t, 0, 10.0, 1.5)
     return receiver, carrier, clip, barbs, b

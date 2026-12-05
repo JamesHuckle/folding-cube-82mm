@@ -2,7 +2,8 @@
 import os, zipfile, json
 import numpy as np, manifold3d as mf, trimesh
 from modular_cube import CubeBuilder, FACES, CLIP_PRINT, load_original, to_trimesh, print_pose
-from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT
+from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT, FIN_BRIDGE_GAPS
+from printability import bridge_rule_test_parts
 
 ORIGINAL = 'original/folding_cube_82mm.3mf'
 WHITE_EXTRUDER, BLACK_EXTRUDER = 2, 1      # as in the original project (filament 1 black, filament 2 white)
@@ -54,12 +55,22 @@ def build_all(overrides=None):
 
 
 def write_coupons():
-    receiver, carrier, _, _, b = coupon()
-    clip = b.clip_local().transform(CLIP_PRINT)
-    objs = [('coupon_receiver_loop_and_ridge', [('white', on_plate(receiver.transform(RECEIVER_PRINT), 98, 100), WHITE_EXTRUDER)]),
-            ('coupon_carrier_fin_and_clip_slot', [('white', on_plate(carrier.transform(CARRIER_PRINT), 115, 100), WHITE_EXTRUDER)])]
-    objs += [(f'coupon_clip_{k + 1}', [('white', on_plate(clip, 115, 118 + 10 * k), WHITE_EXTRUDER)]) for k in range(2)]
+    objs = []
+    for i, gap in enumerate(FIN_BRIDGE_GAPS):
+        receiver, carrier, clip, _, b = coupon(index=i)
+        rx, cx_, cy = (98, 115, 100) if i == 0 else (146 + 16 * i, 146 + 16 * i, 115)
+        tag = f'pair{i + 1}_fin_gap_{gap:.2f}mm'
+        objs.append((f'{tag}_receiver', [('white', on_plate(receiver.transform(RECEIVER_PRINT), rx, 100), WHITE_EXTRUDER)]))
+        objs.append((f'{tag}_carrier', [('white', on_plate(carrier.transform(CARRIER_PRINT), cx_, cy), WHITE_EXTRUDER)]))
+        if clip is not None:
+            objs += [(f'{tag}_clip_{k + 1}', [('white', on_plate(b.clip_local().transform(CLIP_PRINT), 115, 118 + 10 * k), WHITE_EXTRUDER)]) for k in range(2)]
     write_3mf(COUPONS_3MF, objs)
+
+
+def write_bridge_rule_test():
+    """research/bridge_rule_test.3mf: the known-answer parts of the bridge rule, to see how the slicer labels them"""
+    objs = [(name, [('white', on_plate(m, 100 + 20 * k, 100), WHITE_EXTRUDER)]) for k, (name, (m, _)) in enumerate(bridge_rule_test_parts().items())]
+    write_3mf('research/bridge_rule_test.3mf', objs)
 
 
 def clip_plate_positions(count):
@@ -89,6 +100,7 @@ if __name__ == '__main__':
     to_trimesh(clip).export('out/clip.stl')
     write_3mf(CUBE_3MF, objs)
     write_coupons()
+    write_bridge_rule_test()
     for p in (CUBE_3MF, COUPONS_3MF):
         sc = trimesh.load(p)
         geoms = sc.geometry if hasattr(sc, 'geometry') else {'one': sc}

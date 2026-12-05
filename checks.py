@@ -5,7 +5,7 @@ from shapely.geometry import Point
 from modular_cube import (CubeBuilder, PARAMETERS, FACES, ORDER, EDGES, CLIP_EDGES, CLIP_PRINT, load_original, to_manifold, to_trimesh,
                           print_pose, outward, face_local_to_assembly, invert_affine, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES,
                           ORIGINAL_BOSS_CENTRE)
-from printability import overhang_report, thin_report, clearance_report, MIN_CLEARANCE
+from printability import overhang_report, thin_report, clearance_report, bridge_rule_test_parts, MIN_CLEARANCE, MIN_ANCHOR, MAX_BRIDGE
 
 overrides = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 white_orig, black_orig = load_original()
@@ -173,15 +173,23 @@ report(f"clip strain <= {100 * P['clip_max_strain']:.0f} %: 1.5 x {P['clip_arm_t
        f"design deflection {L['barb_deflection']:.2f} mm -> {100 * eps_design:.2f} %; measured in the assembly sweep {max(bends) if bends else 0:.2f} mm "
        f"-> {100 * eps_measured:.2f} %; seated barb-to-ridge gap {seated_gap:.3f} mm")
 
+# 7b. the bridge rule itself, on parts with known answers: a flat face counts as a bridge only with solid under two opposite ends
+rule = {k: (overhang_report(m), expect) for k, (m, expect) in bridge_rule_test_parts().items()}
+report('bridge rule: a 3 mm cantilever ledge FAILS, a 4.4 mm loop bridge passes, a 6.0 mm bridge FAILS', all(o['ok'] == e for o, e in rule.values()),
+       '; '.join(f"{k}: {'pass' if o['ok'] else 'FAIL'} (span {r['span_mm']} mm, solid under the ends {r['end_support_mm']} mm)"
+                 for k, (o, e) in rule.items() for r in (o['regions'] + o['bridges'])[:1]))
+
 # 8. printability (strict) of every printed part: 6 panels and the clip; the copied thread boss is the original part James printed
 bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; boss_xy = (bx - (cx - 41.0), by - (cy - 41.0))
 def boss_mask(cen): return np.hypot(cen[:, 0] - boss_xy[0], cen[:, 1] - boss_xy[1]) < 12.3
+bridge_table = []
 def printability(panels_, pose, pairs_, extra=()):
     rows, ok = [], True
     for f, part in [(f, panels_[f].transform(pose(f))) for f in names] + list(extra):
         o = overhang_report(part, boss_mask if f == 'left' else None)
         t = thin_report(part, Point(*boss_xy).buffer(12.3) if f == 'left' else None)
         ok &= o['ok'] and t['ok']
+        bridge_table.extend((f, x) for x in o['bridges'])
         rows.append(f"{f}: overhang {o['flagged_area_mm2']} mm2 in {len(o['regions'])} regions, bridges {len(o['bridges'])} "
                     f"(widest {max([x['span_mm'] for x in o['bridges']], default=0)} mm), thin {t['count']}")
     c = clearance_report(pairs_)
@@ -191,6 +199,16 @@ new_pairs = [(f'{a}-{b}', solids[a], solids[b]) for a, b in itertools.combinatio
 ok, rows, c = printability(panels, print_pose, new_pairs, [('clip', cl_local.transform(CLIP_PRINT))])
 report('printability: no downward face flatter than 60 deg (bridges <= 5 mm allowed), nothing under 0.8 mm, gaps >= 0.20 mm',
        ok, '; '.join(rows) + f"; {len(new_pairs)} neighbouring part pairs, smallest gap {c['smallest']['pair']} {c['smallest']['gap_mm']} mm")
+
+# 8b. every real bridge, measured from the mesh: span and the solid under each end (loops at the fin-to-bridge height, clip slots higher)
+kind = lambda x: 'loop' if abs(x['height_mm'] - L['window_u1']) < 0.05 else ('clip slot' if abs(x['height_mm'] - L['slot_v1']) < 0.05 else 'other')
+table = sorted(bridge_table, key=lambda r: (kind(r[1]), r[0]))
+counts = {k: sum(kind(x) == k for _, x in table) for k in ('loop', 'clip slot', 'other')}
+report(f'bridges: all {len(table)} (16 loops, 4 clip slots) have solid >= {MIN_ANCHOR} mm under both ends and span <= {MAX_BRIDGE:.0f} mm',
+       counts == {'loop': 16, 'clip slot': 4, 'other': 0} and all(min(x['end_support_mm']) >= MIN_ANCHOR and x['span_mm'] <= MAX_BRIDGE for _, x in table),
+       '; '.join(f"{f} {kind(x)} at z {x['height_mm']} xy {x['at_xy']}: span {x['span_mm']} mm, ends {x['end_support_mm'][0]} / {x['end_support_mm'][1]} mm"
+                 for f, x in table))
+bridge_table.clear()
 
 # 9. the same check rejects the old T-key design James printed (proof it catches the real problem)
 from old_design import modular_cube_t_keys as old
@@ -231,20 +249,29 @@ report('tripod thread region identical to original (sym diff < 0.01 mm3); pitch 
        sym < 0.01 and abs(best[1] - 1.2695) < 0.05 and abs(2 * tr.min() - 5.194) < 0.05 and abs(2 * tr.max() - 6.936) < 0.05,
        f'sym diff {sym:.4f} mm3 (region volume {orig_region.volume():.1f} mm3); new pitch {best[1]:.4f} (orig 1.2695), minor {2*tr.min():.3f} (orig 5.194), major {2*tr.max():.3f} (orig 6.936)')
 
-# 12. fit coupon: closed, zero overlap, gaps, printable, and the same insertion sweep as the cube
-from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT
-rc, cc_, clp, cbarbs, cb = coupon(overrides)
-closed = all(to_trimesh(m).is_watertight for m in (rc, cc_, clp))
-overlap = (rc ^ cc_).volume() + (clp ^ rc).volume() + (clp ^ cc_).volume()
-gaps = [rc.min_gap(cc_, 1.0), clp.min_gap(rc, 1.0), clp.min_gap(cc_, 1.0)]
-pr = [(n, overhang_report(m.transform(T)), thin_report(m.transform(T))) for n, m, T in
-      (('receiver', rc, RECEIVER_PRINT), ('carrier', cc_, CARRIER_PRINT), ('clip', cb.clip_local(), CLIP_PRINT))]
-body_hits, barb_hits, bend = sweep(cc_ + (clp - union(cbarbs)), cbarbs, [np.array([1.0, 0, 0])] * 2, rc, np.array([0, -1.0, 0]), 15.0)
-cok = closed and overlap < 1e-6 and min(gaps) >= MIN_CLEARANCE - 1e-3 and all(o['ok'] and t['ok'] for _, o, t in pr) and not body_hits \
-    and barb_hits and bend is not None and bend <= L['barb_deflection'] + 0.05
-report('fit coupon: closed, zero overlap, gaps >= 0.20 mm, printable, carrier slides on with only the barbs bending', cok,
-       f"closed {closed}, overlap {overlap:.4f} mm3, gaps receiver-carrier {gaps[0]:.3f} clip-receiver {gaps[1]:.3f} clip-carrier {gaps[2]:.3f}; "
-       + ', '.join(f"{n}: overhang {o['flagged_area_mm2']} mm2, thin {t['count']}" for n, o, t in pr)
-       + f"; body collisions {len(body_hits)}, barb contacts {len(barb_hits)}, barbs pass after bending {bend} mm")
+# 12. fit coupons: pair 1 is the clipped edge (same insertion sweep as the cube); pairs 2-3 are fin + loop with a wider gap
+#     above the fin (0.30 / 0.40 mm, in case the bridge sags). Closed, zero overlap, gaps, printable, measured fin-to-bridge gap.
+from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT, FIN_BRIDGE_GAPS
+rows, cok = [], True
+for i, gap in enumerate(FIN_BRIDGE_GAPS):
+    rc, cc_, clp, cbarbs, cb = coupon(overrides, i)
+    parts_ = [rc, cc_] + ([clp] if clp is not None else [])
+    closed = all(to_trimesh(m).is_watertight for m in parts_)
+    overlap = sum((a ^ b).volume() for a, b in itertools.combinations(parts_, 2))
+    gaps = [a.min_gap(b, 1.0) for a, b in itertools.combinations(parts_, 2)]
+    pr = [(n, overhang_report(m.transform(T)), thin_report(m.transform(T))) for n, m, T in
+          [('receiver', rc, RECEIVER_PRINT), ('carrier', cc_, CARRIER_PRINT)] + ([('clip', cb.clip_local(), CLIP_PRINT)] if clp is not None else [])]
+    fin_gap = free_travel(cc_ + (clp if clp is not None else mf.Manifold()), rc, np.array([1.0, 0, 0]))
+    body = cc_ + (clp - union(cbarbs) if clp is not None else mf.Manifold())
+    body_hits, barb_hits, bend = sweep(body, cbarbs, [np.array([1.0, 0, 0])] * len(cbarbs), rc, np.array([0, -1.0, 0]), 15.0)
+    ok = closed and overlap < 1e-6 and min(gaps) >= MIN_CLEARANCE - 1e-3 and all(o['ok'] and t['ok'] for _, o, t in pr) and not body_hits \
+        and abs(fin_gap - gap) < 0.01 and (clp is None or (barb_hits and bend is not None and bend <= L['barb_deflection'] + 0.05))
+    cok &= ok
+    rows.append(f"pair {i + 1} ({i + 1} dimple{'s' * (i > 0)}): fin-to-bridge gap measured {fin_gap:.2f} mm (designed {gap:.2f}), closed {closed}, "
+                f"overlap {overlap:.4f} mm3, smallest gap {min(gaps):.3f} mm, "
+                + ', '.join(f"{n}: overhang {o['flagged_area_mm2']} mm2, bridges {[x['span_mm'] for x in o['bridges']]}, thin {t['count']}" for n, o, t in pr)
+                + f", body collisions {len(body_hits)}" + (f", barbs pass after bending {bend:.2f} mm" if clp is not None else ''))
+report('fit coupons: 3 pairs (fin-to-bridge gap 0.20 / 0.30 / 0.40 mm), closed, zero overlap, gaps >= 0.20 mm, printable, carrier slides on', cok,
+       '; '.join(rows))
 
 print('SUMMARY', sum(results), 'of', len(results), 'checks passed')

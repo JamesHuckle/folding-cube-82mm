@@ -61,16 +61,17 @@ def scene(path, items, lims, elev=24, azim=-58, title=None, size=(9, 9), distanc
 def section(path, panels, z, zooms, title, extra=()):
     fig, axs = plt.subplots(1, 1 + len(zooms), figsize=(6 * (1 + len(zooms)), 6.4))
     for k, ax in enumerate(axs):
+        zk = z if k == 0 or len(zooms[k - 1]) < 6 else zooms[k - 1][5]   # a zoom may slice at its own height
         for m, colour in [(panels[f], TINT[f]) for f in FACES] + list(extra):
-            for poly in m.slice(z).to_polygons():
+            for poly in m.slice(zk).to_polygons():
                 p = np.asarray(poly)
                 if len(p): ax.fill(p[:, 0], p[:, 1], color=colour, ec='k', lw=0.4)
         ax.set_aspect('equal')
         if k == 0: ax.set_xlim(-2, 84); ax.set_ylim(-2, 84); ax.set_title(f'Slice at height z = {z} mm (looking down)')
         else:
-            (x0, x1, y0, y1, lab) = zooms[k - 1]; ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); ax.set_title(lab)
+            (x0, x1, y0, y1, lab) = zooms[k - 1][:5]; ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); ax.set_title(lab)
             ax.grid(True, lw=0.3)
-    fig.suptitle(title, fontsize=13); plt.tight_layout(); plt.savefig(path, dpi=110); plt.close(fig)
+    fig.suptitle(title, fontsize=13); plt.tight_layout(rect=[0, 0, 1, 0.93]); plt.savefig(path, dpi=110); plt.close(fig)
 
 
 CLIP = (0.25, 0.25, 0.28)
@@ -98,6 +99,13 @@ if __name__ == '__main__':
     section('pictures/4_joint_section.png', panels, 41.0,
             [(-1, 14, -1, 14, 'Left/front edge: ridge on left, clip in its slot on front'), (68, 83, -1, 14, 'Right/front edge')],
             'Cross-section through the middle of the edges at z = 41 mm (each colour is a separate panel, clips dark grey)',
+            extra=[(c['solid'], CLIP) for c in builder.clips])
+    L = builder.joint_layout(); wall_z = 41.0 + (L['slot_half'] + L['holder_half']) / 2; post_z = 21.0 + (L['window_half'] + L['post_half']) / 2
+    section('pictures/4b_bridge_anchors.png', panels, 41.0,
+            [(-1, 14, -1, 14, f'z = 41.0: through the clip slot\n(cap looks loose: its walls are either side)', 41.0),
+             (-1, 14, -1, 14, f'z = {wall_z:.1f}: through a slot wall\n(cap joined to the front panel)', wall_z),
+             (-1, 14, -1, 14, f'z = {post_z:.1f}: through a loop post\n(loop bridge joined to the left panel)', post_z)],
+            'Where the bridges are anchored (left/front edge): each cap stands on a 1.2 mm wall at both ends',
             extra=[(c['solid'], CLIP) for c in builder.clips])
     # close-up of one fin joint: bottom (loop) and left (fin), cut through the fin
     box = mf.Manifold.cube([16, 12, 12]).translate([-1, 29, -1])

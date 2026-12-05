@@ -1,11 +1,13 @@
 # Modular 82 mm marker cube (all printed)
 
+**Status: passes checks, not yet printed.** Only a print of the fit coupons proves it; print those first.
+
 **Printed parts only, nothing to buy.** Six separate rigid panels and four small flat clips, all printed in PLA.
 No magnets, screws, pins, inserts or glue; the only thread is the original printed 1/4"-20 tripod thread.
 
 Every joint feature is a straight vertical wall rising from a panel's flat inner face, so each panel prints outer face
 down with **no supports and no downward face flatter than 60 degrees**; the only downward faces are short bridges
-(4.4 mm and 3.4 mm, under the 5 mm limit). Outside is an 82.0 mm cube with the same 54 marker tiles as the original
+(4.4 mm and 3.4 mm, under the 5 mm limit), each standing on a 1.2 mm wall at both ends. Outside is an 82.0 mm cube with the same 54 marker tiles as the original
 folding cube; the tripod thread is copied unchanged from the original model (left panel).
 
 ![Assembled cube, each panel tinted a different colour](pictures/1_assembled.png)
@@ -19,7 +21,7 @@ slivers under 0.8 mm, and gaps of 0.00-0.15 mm. The new design passes the same c
 |---|---|---|
 | Print time (whole plate) | 3 h 25 min | **3 h 8 min** (3 h 7 min 47 s, panels and 6 clips) |
 | Filament (black + white) | 113.5 g | **103.5 g** (11.8 + 91.7) |
-| Strict printability check (overhang flatter than 60 deg unless a bridge of 5 mm or less, under 0.8 mm, gap under 0.20 mm) | FAIL on all 6 panels | **PASS on all 6 panels and the clip** |
+| Strict printability check (overhang flatter than 60 deg unless a bridge of 5 mm or less with solid under both ends, under 0.8 mm, gap under 0.20 mm) | FAIL on all 6 panels | **PASS on all 6 panels and the clip** |
 | Bridge on the joint features (above the inner face; feature blocks / path length) | 37 / 7972 mm | 22 / 1513 mm (*) |
 | Floating vertical shell on the joint features | 198 / 25242 mm | 36 / 630 mm (all in the copied thread boss) |
 | "Overhang wall" on the joint features | 66 / 4.8 mm | 80 / 304 mm (**) |
@@ -27,6 +29,10 @@ slivers under 0.8 mm, and gaps of 0.00-0.15 mm. The new design passes the same c
 (*) 1077 mm of it is the tripod thread boss (copied unchanged); the rest is the 20 short bridges themselves.
 (**) The slicer labels the two outline lines along each side of a bridge's first layer "overhang wall". All 80 sit at
 exactly the bridge heights (z 5.2 mm on the 16 fin loops, z 9.6 mm on the 4 clip slots), 4.0 mm or 3.0 mm long each.
+These slicer labels do **not** prove a bridge is sound: sliced side by side (`research/bridge_rule_test.3mf`), Bambu
+labels a 3 mm cantilever ledge with the same "Bridge" and "Overhang wall" lines as a real 4.4 mm bridge. The proof is
+the geometric check: every flat downward face must have solid (at least 0.8 mm) under two opposite ends and span 5 mm
+or less. It fails the cantilever and passes all 20 bridges of the cube (each: span 4.4 or 3.4 mm, 1.2 mm under both ends).
 
 | Old joints in the slicer (red overhang, blue bridge, orange floating shell) | New joints |
 |---|---|
@@ -35,23 +41,28 @@ exactly the bridge heights (z 5.2 mm on the 16 fin loops, z 9.6 mm on the 4 clip
 ## Files
 | File | What it is |
 |---|---|
-| `out/printed_joint_coupon.3mf` | Bambu Studio project: fit test of one clipped edge (print first: 15 min, 3.4 g) |
+| `out/printed_joint_coupon.3mf` | Bambu Studio project: 3 fit-test pairs (print first: 19 min, 4.9 g) |
 | `out/printed_cube_82mm.3mf` | Bambu Studio project: six panels + 4 clips + 2 spare clips on one plate, two colours |
-| `sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf` | The coupon sliced for a Bambu X1C |
+| `sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf` | The coupons sliced for a Bambu X1C |
 | `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 7 min 47 s, 103.5 g) |
 | `out/panel_*.stl`, `out/clip.stl` | Each part on its own, in print pose, for other slicers (one colour) |
 | `pictures/*.png` | The pictures in this README |
-| `checks_output.txt` | Result of the 22 checks in `checks.py` |
+| `checks_output.txt` | Result of the 24 checks in `checks.py` |
+| `research/bridge_rule_test.3mf` | Not for printing: a cantilever ledge, a 4.4 mm and a 6 mm bridge, to test the bridge rule and the slicer's labels |
 
 ## Print
-1. Print `out/printed_joint_coupon.3mf` first (15 min 3 s, 3.4 g): a 42 mm piece of a clipped edge (receiver with a
-   loop and a ridge, carrier with a fin and a clip slot) and two clips. Push a clip's stem into the carrier's slot
-   (flat bar towards the edge), press the carrier onto the receiver's edge: the fin slides into the loop and the clip
-   clicks behind the ridge. Pull the carrier straight off: the clip lets go. Repeat it a few times.
+1. Print `out/printed_joint_coupon.3mf` first (19 min 0 s, 4.9 g). Dimples on each piece = pair number.
+   - Pair 1 (1 dimple): a 42 mm piece of a clipped edge, exactly as on the cube (0.20 mm above the fin), and two clips.
+     Push a clip's stem into the carrier's slot (flat bar towards the edge), press the carrier onto the receiver's edge:
+     the fin slides into the loop and the clip clicks behind the ridge. Pull the carrier straight off: the clip lets go.
+     Repeat it a few times.
+   - Pairs 2 and 3 (2 and 3 dimples): fin and loop only, with 0.30 and 0.40 mm between the fin's top and the loop
+     bridge, in case the bridge sags onto the fin. If pair 1's fin jams in its loop but pair 2 or 3 slides freely,
+     rebuild with that gap: `.venv/bin/python make_outputs.py '{"fin_bridge_gap": 0.30}'`.
 2. Print `out/printed_cube_82mm.3mf` (Bambu X1C, PLA, two colours, outer faces down, no supports). The clips print
    lying flat in the front strip, so their layers run along the bending arms.
 
-![Coupon as printed](pictures/9_coupon_plate.png)
+![Coupons as printed](pictures/9_coupon_plate.png)
 ![Print plate: six panels, outer faces down, clips in the front strip](pictures/6_print_plate.png)
 ![As printed: every joint feature rises straight up](pictures/6b_print_plate_3d.png)
 
@@ -89,12 +100,14 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
 ![Fin joint, cut through its middle](pictures/5_joint_closeup.png)
 ![Clip in its slot on the front panel, barbs behind the ridge on the left panel](pictures/5b_clip_closeup.png)
 ![Cross-section at mid height](pictures/4_joint_section.png)
+![Where the bridges are anchored: slot caps and loop bridges stand on 1.2 mm walls](pictures/4b_bridge_anchors.png)
 
 ## Code
 - `modular_cube.py`: parametric model (all sizes in `PARAMETERS`).
-- `checks.py`: 22 checks: printed parts only; closed solids; zero overlap; mitre gaps; outer box; no break-through;
+- `checks.py`: 24 checks: printed parts only; closed solids; zero overlap; mitre gaps; outer box; no break-through;
   mobility, hinging and free play with and without clips; assembly path in order with the clip bend measured; clip strain; strict
-  printability on all panels and the clip; the same check failing the old design; tiles; thread; coupon.
+  printability on all panels and the clip; the bridge rule on known answers (cantilever fails); every bridge's span and
+  end support; the same check failing the old design; tiles; thread; 3 coupon pairs.
 - `printability.py`: the strict printability check. `gcode_features.py`: counts overhang, bridge and floating shell
   per panel in sliced G-code and draws where they are.
 - `make_outputs.py`: 3MF and STL files. `render.py`, `render_coupons.py`: pictures. `coupons.py`: fit test.
