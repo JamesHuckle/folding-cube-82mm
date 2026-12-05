@@ -1,26 +1,26 @@
-"""Pictures of the magnet joint fit-test coupons (assembled with magnets, and as printed)."""
+"""Pictures of the all-printed joint fit-test coupon (assembled, pulled apart, and as printed)."""
 import os, numpy as np
 from render import scene
-from coupons import magnet_pair, MAGNET_CLEARANCES, RING_PRINT, BLOCK_PRINT
+from modular_cube import CLIP_PRINT
+from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT
 
-RING_TINT, BLOCK_TINT, MAGNET_TINT = (0.66, 0.50, 0.90), (0.35, 0.60, 0.90), (0.55, 0.55, 0.6)
+RECEIVER_TINT, CARRIER_TINT, CLIP_TINT = (0.66, 0.50, 0.90), (0.35, 0.60, 0.90), (0.25, 0.25, 0.28)
 
 if __name__ == '__main__':
     os.makedirs('pictures', exist_ok=True)
-    A, B, mags = magnet_pair(MAGNET_CLEARANCES[0], 0)
-    scene('pictures/7_coupon_assembled.png', [(A, RING_TINT), (B, BLOCK_TINT)] + [(m, MAGNET_TINT) for m in mags],
-          [(-1, 16), (-1, 16), (-1, 15)], elev=35, azim=40, size=(7, 7),
-          title='Fit coupon: ring piece (purple) + block piece (blue), magnets grey')
-    off = 14
-    items = [(A, RING_TINT), (B.translate([off, off, 0]), BLOCK_TINT), (mags[0], MAGNET_TINT), (mags[1].translate([off, off, 0]), MAGNET_TINT)]
-    scene('pictures/8_coupon_apart.png', items, [(-1, 30), (-1, 30), (-1, 15)], elev=40, azim=30, size=(7, 7),
-          title='Coupon pulled apart: pocket magnet (left), slot magnet (right)')
-    plate = []
-    for i, c in enumerate(MAGNET_CLEARANCES):
-        A, B, _ = magnet_pair(c, i)
-        for k, (part, P, tint) in enumerate(((A, RING_PRINT, RING_TINT), (B, BLOCK_PRINT, BLOCK_TINT))):
-            m = part.transform(P); b = np.array(m.bounding_box())
-            plate.append((m.translate([22 * i - b[0], 24 * k - b[1], -b[2]]), tint))
-    scene('pictures/9_coupon_plate.png', plate, [(-2, 62), (-2, 42), (0, 12)], elev=50, azim=-70, size=(8, 6),
-          title='Coupons as printed, outer faces down\n1-3 dimples = magnet clearance 0.20 / 0.25 / 0.30 mm')
+    receiver, carrier, clip, _, b = coupon()
+    scene('pictures/7_coupon_assembled.png', [(receiver, RECEIVER_TINT), (carrier, CARRIER_TINT), (clip, CLIP_TINT)],
+          [(-1, 13), (-1, 13), (-1, 43)], elev=35, azim=40, size=(7, 8),
+          title='Fit coupon: receiver (purple) + carrier (blue), clip dark grey')
+    off = [0, -18, 0]
+    scene('pictures/8_coupon_apart.png', [(receiver, RECEIVER_TINT), (carrier.translate(off), CARRIER_TINT), (clip.translate(off), CLIP_TINT)],
+          [(-1, 13), (-19, 13), (-1, 43)], elev=25, azim=-15, size=(7, 8),
+          title='Carrier pulled off: loop + 45-degree ridge on the receiver,\nfin + clip in its slot on the carrier')
+    plate, x = [], 0
+    for part, T, tint in ((receiver, RECEIVER_PRINT, RECEIVER_TINT), (carrier, CARRIER_PRINT, CARRIER_TINT)):
+        m = part.transform(T); bb = np.array(m.bounding_box()); plate.append((m.translate([x - bb[0], -bb[1], -bb[2]]), tint)); x += bb[3] - bb[0] + 5
+    c = b.clip_local().transform(CLIP_PRINT); bb = np.array(c.bounding_box())
+    for k in range(2): plate.append((c.translate([x - bb[0], 10 * k - bb[1], -bb[2]]), CLIP_TINT))
+    scene('pictures/9_coupon_plate.png', plate, [(-2, 98), (-2, 44), (0, 12)], elev=50, azim=-70, size=(9, 6),
+          title='Coupon as printed: pieces outer face down, two clips lying flat (15 min)')
     print('wrote coupon pictures')

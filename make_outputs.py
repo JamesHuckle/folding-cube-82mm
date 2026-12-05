@@ -1,14 +1,14 @@
 """Build everything and write the printable 3MF files (Bambu X1C project settings copied from the original)."""
 import os, zipfile, json
 import numpy as np, manifold3d as mf, trimesh
-from modular_cube import CubeBuilder, FACES, load_original, to_trimesh, print_pose
-from coupons import magnet_pair, MAGNET_CLEARANCES, RING_PRINT, BLOCK_PRINT
+from modular_cube import CubeBuilder, FACES, CLIP_PRINT, load_original, to_trimesh, print_pose
+from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT
 
 ORIGINAL = 'original/folding_cube_82mm.3mf'
 WHITE_EXTRUDER, BLACK_EXTRUDER = 2, 1      # as in the original project (filament 1 black, filament 2 white)
 NAMES = {'left': 'left_tripod_thread', 'right': 'right', 'bottom': 'bottom', 'back': 'back',
          'top': 'top', 'front': 'front_coin_notch'}
-CUBE_3MF, COUPONS_3MF = 'out/magnet_cube_82mm.3mf', 'out/magnet_joint_coupons.3mf'
+CUBE_3MF, COUPONS_3MF = 'out/printed_cube_82mm.3mf', 'out/printed_joint_coupon.3mf'
 
 
 def on_plate(m, x, y):
@@ -54,12 +54,17 @@ def build_all(overrides=None):
 
 
 def write_coupons():
-    cobjs = []
-    for i, c in enumerate(MAGNET_CLEARANCES):
-        A, B, _ = magnet_pair(c, i)
-        cobjs.append((f'magnet_{c:.2f}mm_ring_piece', [('white', on_plate(A.transform(RING_PRINT), 98 + 22 * i, 100), WHITE_EXTRUDER)]))
-        cobjs.append((f'magnet_{c:.2f}mm_block_piece', [('white', on_plate(B.transform(BLOCK_PRINT), 98 + 22 * i, 124), WHITE_EXTRUDER)]))
-    write_3mf(COUPONS_3MF, cobjs)
+    receiver, carrier, _, _, b = coupon()
+    clip = b.clip_local().transform(CLIP_PRINT)
+    objs = [('coupon_receiver_loop_and_ridge', [('white', on_plate(receiver.transform(RECEIVER_PRINT), 98, 100), WHITE_EXTRUDER)]),
+            ('coupon_carrier_fin_and_clip_slot', [('white', on_plate(carrier.transform(CARRIER_PRINT), 115, 100), WHITE_EXTRUDER)])]
+    objs += [(f'coupon_clip_{k + 1}', [('white', on_plate(clip, 115, 118 + 10 * k), WHITE_EXTRUDER)]) for k in range(2)]
+    write_3mf(COUPONS_3MF, objs)
+
+
+def clip_plate_positions(count):
+    """clips lie flat in the free strip in front of the panels (x 150-250, y 5-65), away from the wipe tower"""
+    return [(150 + 50 * (k % 2), 8 + 14 * (k // 2)) for k in range(count)]
 
 
 if __name__ == '__main__':
@@ -77,6 +82,11 @@ if __name__ == '__main__':
         objs.append((NAMES[f], [('white', whites[f].transform(P).translate(d), WHITE_EXTRUDER),
                                 ('black', blacks[f].transform(P).translate(d), BLACK_EXTRUDER)]))
         to_trimesh(panels[f].transform(P).translate(d)).export(f'out/panel_{NAMES[f]}.stl')
+    clip = builder.clip_local().transform(CLIP_PRINT)
+    for k, (x, y) in enumerate(clip_plate_positions(len(builder.clips) + builder.P['clip_spares'])):
+        label = f'clip_{k + 1}' if k < len(builder.clips) else f'clip_spare_{k + 1 - len(builder.clips)}'
+        objs.append((label, [('white', on_plate(clip, x, y), WHITE_EXTRUDER)]))
+    to_trimesh(clip).export('out/clip.stl')
     write_3mf(CUBE_3MF, objs)
     write_coupons()
     for p in (CUBE_3MF, COUPONS_3MF):

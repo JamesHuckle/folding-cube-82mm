@@ -6,3 +6,4 @@ __pycache__/
 *.stl
 *.sh
 !out/panel_*.stl
+!out/clip.stl

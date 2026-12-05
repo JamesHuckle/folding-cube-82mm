@@ -38,10 +38,11 @@ PARAMETERS = dict(
 ROOT2 = math.sqrt(2.0)
 # helpers shared with the current model (one home: ../modular_cube.py)
 from modular_cube import (FACES, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES, ORIGINAL_BOSS_CENTRE, face_local_to_assembly,
-                          invert_affine, to_manifold, to_trimesh, load_original, print_pose, add_original_details)
+                          invert_affine, to_manifold, to_trimesh, load_original, print_pose, PanelGeometry, finish_panels,
+                          build_and_report)
 
 
-class CubeBuilder:
+class CubeBuilder(PanelGeometry):
     def __init__(self, parameters=None, wedge=True):
         self.P = dict(PARAMETERS, **(parameters or {}))
         P = self.P
@@ -49,25 +50,7 @@ class CubeBuilder:
         self.h = self.c / 2
         self.wedge = wedge
 
-    # ---------- plane helpers ----------
-    def depth_form(self, face):
-        axis, sign = FACES[face]; a = np.zeros(3)
-        if sign < 0: a[axis] = 1.0; return a, 0.0
-        a[axis] = -1.0; return a, self.S
-
-    @staticmethod
-    def keep(m, a, k):   # keep points with a.P >= k
-        n = np.linalg.norm(a); return m.trim_by_plane((a / n).tolist(), k / n)
-
-    def slab(self, face):
-        axis, sign = FACES[face]; lo = [0.0] * 3; size = [self.S] * 3
-        size[axis] = self.t; lo[axis] = 0.0 if sign < 0 else self.S - self.t
-        return mf.Manifold.cube(size).translate(lo)
-
-    def keep_mitre(self, m, own, other):   # own keeps d_own <= d_other - h*sqrt2
-        a1, b1 = self.depth_form(own); a2, b2 = self.depth_form(other)
-        return self.keep(m, a2 - a1, b1 - b2 + self.h * ROOT2)
-
+    # ---------- plane helpers (depth_form, keep, slab, keep_mitre, edge_matrix: shared PanelGeometry) ----------
     def keep_beyond(self, m, owner):        # keep d_owner >= t + h (butt joint, owner keeps the corner)
         a, b = self.depth_form(owner); return self.keep(m, a, self.t + self.h - b)
 
@@ -77,14 +60,6 @@ class CubeBuilder:
 
     def keep_within(self, m, face, limit):  # keep d_face <= limit
         a, b = self.depth_form(face); return self.keep(m, -a, b - limit)
-
-    # ---------- edge frame: (u, v, s) -> assembly, u = depth into A, v = depth into B ----------
-    def edge_matrix(self, A, B):
-        axA, sA = FACES[A]; axB, sB = FACES[B]; axE = 3 - axA - axB
-        nA = np.zeros(3); nA[axA] = sA; nB = np.zeros(3); nB[axB] = sB; e = np.zeros(3); e[axE] = 1
-        P0 = np.zeros(3); P0[axA] = 0 if sA < 0 else self.S; P0[axB] = 0 if sB < 0 else self.S
-        M = np.zeros((3, 4)); M[:, 0] = -nA; M[:, 1] = -nB; M[:, 2] = e; M[:, 3] = P0
-        return M
 
     @staticmethod
     def pq_to_uv(points):
@@ -250,25 +225,9 @@ class CubeBuilder:
         P = self.P; w = P['notch_width']; nd = P['notch_depth']
         tri =mf.CrossSection([np.array([[-1, -1], [nd, -1], [nd, 0], [0, nd], [-1, nd]], float)])  # (y, z) with y+z <= nd
         notch = tri.extrude(w).transform(np.array([[0, 0, 1, S / 2 - w / 2], [1, 0, 0, 0], [0, 1, 0, 0]], float))
-        panels['front'] = panels['front'] - notch
-        black, self.boss_axis = add_original_details(panels, S, self.t, P['boss_copy_radius'], original_white, original_black)
-        whites = {f: panels[f] - black[f] for f in FACES}
+        panels, whites, black, self.boss_axis = finish_panels(panels, S, self.t, P, notch, original_white, original_black)
         return panels, whites, black
 
 
 if __name__ == '__main__':
-    import os, time
-    overrides = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
-    t0 = time.time()
-    white_orig, black_orig = load_original()
-    builder = CubeBuilder(overrides)
-    panels, whites, blacks = builder.build(white_orig, black_orig)
-    os.makedirs('build', exist_ok=True)
-    for f in FACES:
-        to_trimesh(whites[f]).export(f'build/{f}_white.stl')
-        if not blacks[f].is_empty(): to_trimesh(blacks[f]).export(f'build/{f}_black.stl')
-        to_trimesh(panels[f]).export(f'build/{f}_panel.stl')
-        print(f, 'volume %.1f mm3' % panels[f].volume(), 'genus', panels[f].genus(), 'status', panels[f].status())
-    print('joint', json.dumps(builder.joint_report()))
-    print('tripod thread axis (assembly)', np.round(builder.boss_axis, 3).tolist())
-    print('built in %.1f s' % (time.time() - t0))
+    build_and_report(CubeBuilder(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}))

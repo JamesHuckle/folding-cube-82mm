@@ -1,20 +1,19 @@
-"""Modular 82 mm marker cube: six separate mitred panels held together by 24 small disc magnets.
+"""Modular 82 mm marker cube: six separate mitred panels and four small clips, all printed plastic (nothing to buy).
 
-Every panel prints outer face down and every joint feature is "2.5D": vertical walls rising from the flat inner
-face, plus the 45-degree mitres, which face upward in print. Nothing overhangs and nothing needs a bridge.
+Every panel prints outer face down. Every joint feature is a straight vertical wall rising from the flat inner face;
+the only downward faces are loop bridges of 4.4 mm and clip-holder bridges of 3.4 mm (both under the 5 mm limit).
 
-How it holds:
-  * All 12 edges are plain 45-degree mitres. When the panels are pulled inward the mitres close and the cube
-    centres itself (no sliding fits, so no clearance slop).
-  * Each edge has one magnet pair at its middle. One magnet sits in a round pocket ("ring") on the panel that
-    pair pulls inward (magnet axis = that panel's normal). Its partner sits in a drop-in slot in a small block on
-    the neighbour panel, behind a 0.9 mm wall, so the pull presses it against plastic.
-  * Pairs are assigned so every panel is pulled inward on two opposite edges:
-      left and right by their top and bottom edges, top and bottom by their front and back edges,
-      front and back by their left and right edges.
-  * The block on the neighbour has two cheeks that straddle the ring (0.2 mm per side): a shear key that stops
-    panels sliding along the edge (for example when the cube is screwed onto a tripod).
-  * Any panel comes off straight outward along its own normal; any assembly order works.
+How it holds (assembly order bottom, left, right, back, top, front; take apart in reverse):
+  * Every edge has a fin on the later panel that slides into a bridged loop on the earlier panel as the later
+    panel goes on. The fin traps the earlier panel: it can no longer move outward, or slide along the edge.
+  * That holds every panel on two opposite edges except back (held at its top edge only), top (front edge only)
+    and front (nothing). Those three are held by four separate flat clips, which can be replaced:
+    back -> bottom, top -> back, front -> left and front -> right.
+  * A clip is a flat T printed lying down (layers run along its arms). Its stem sits in a slot on the panel that
+    carries it; as that panel goes on, the two barbs ride over a 45-degree ridge on the neighbour and drop behind it.
+    Seated, the barbs sit 0.2 mm clear of the ridge (no load, no strain); the arms bend at most 0.7 mm while passing,
+    a peak strain of 0.9 % (cantilever 1.5 x thickness x deflection / length^2), below PLA's 1 % limit.
+  * Pulling a clipped panel straight outward with about 10 N cams the barbs back over the ridges: it comes off.
 
 Coordinates: assembly cube spans 0..82 on every axis. Roles follow the original folding net:
   left (x=0) = original face A with the 1/4"-20 tripod thread, right (x=82) = E, bottom (z=0) = B,
@@ -27,26 +26,30 @@ from lxml import etree
 PARAMETERS = dict(
     cube_size=82.0,
     panel_thickness=3.0,
-    mitre_gap=0.20,             # designed gap across every mitre; the magnets pull it closed onto the printed layer steps
-    magnet_diameter=6.0, magnet_thickness=3.0,   # N52 disc magnets, 24 needed
-    magnet_clearance=0.20,      # per side, pockets and slots (one drop of superglue holds the pocket magnet)
-    magnet_inset=7.8,           # magnet centre distance from the neighbour panel's outer face
-    ring_wall=1.2,              # wall around the pocket magnet
-    block_gap=0.30,             # gap between the ring top and the neighbour's block (never touches)
-    magnet_wall=0.90,           # plastic between the slot magnet and the pocket magnet (2 slicer lines)
-    block_wall=1.2,             # other walls of the slot block
-    cheek_clearance=0.20,       # shear key: gap per side between the ring and the block's cheeks
-    cheek_thickness=1.2,
-    cheek_floor_gap=0.20,       # cheeks stop this far above the ring panel's inner face
+    mitre_gap=0.20,              # designed gap across every mitre
+    joint_clearance=0.20,        # every sliding gap, per side: fin in loop, clip in slot, clip clear of its ridge
+    fin_thickness=1.6, fin_length=4.0, fin_height=5.0,   # fin on the later panel, rising from its inner face
+    loop_wall=1.2, loop_depth=4.0,                       # posts and bridge of the loop on the earlier panel
+    clip_edge_fin_offset=20.0,   # on the four clipped edges the fins sit 20 mm either side of the clip
+    clip_thickness=3.0,          # flat clip, printed lying down
+    clip_arm_thickness=1.2, clip_arm_length=12.0,        # each bending arm: 1.2 mm thick, 12 mm free length
+    clip_stem_width=3.0, clip_barb_length=2.0,
+    clip_barb_overlap=0.7,       # barb reaches 0.7 mm under the ridge top (most the arm ever bends)
+    clip_holder_length=3.0, clip_holder_wall=1.2, clip_grip=1.0,
+    ridge_height=1.0, ridge_top_width=1.0,               # 45-degree ridge on the neighbour panel
+    clip_max_strain=0.01,        # James: about 1 % peak strain or less, zero once seated
+    clip_spares=2,
     notch_width=14.0, notch_depth=2.0,   # coin slot: front panel's bottom edge cut back 2 mm over 14 mm
-    boss_copy_radius=11.85,     # 1/4"-20 tripod thread boss copied unchanged from the original model
+    boss_copy_radius=11.85,      # 1/4"-20 tripod thread boss copied unchanged from the original model
 )
 ROOT2 = math.sqrt(2.0)
 FACES = {'left': (0, -1), 'right': (0, 1), 'front': (1, -1), 'back': (1, 1), 'bottom': (2, -1), 'top': (2, 1)}
-# which edges pull which panel inward: (pulled panel, neighbour holding the slot magnet)
-MAGNET_EDGES = [('left', 'top'), ('left', 'bottom'), ('right', 'top'), ('right', 'bottom'),
-                ('top', 'front'), ('top', 'back'), ('bottom', 'front'), ('bottom', 'back'),
-                ('front', 'left'), ('front', 'right'), ('back', 'left'), ('back', 'right')]
+ORDER = ['bottom', 'left', 'right', 'back', 'top', 'front']   # assembly order; take apart in reverse
+# every edge as (earlier panel, later panel); the later panel carries the fin
+EDGES = [(a, b) for i, a in enumerate(ORDER) for b in ORDER[i + 1:] if FACES[a][0] != FACES[b][0]]
+# clipped edges: (receiver with the ridge, carrier with the clip) - the carrier is the later panel
+CLIP_EDGES = [('bottom', 'back'), ('back', 'top'), ('left', 'front'), ('right', 'front')]
+CLIP_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)   # clip local (u, v, s) -> print (x=s, y=u, z=v)
 # original net face -> assembly role, and face-local (a, b, depth) -> assembly affine rows (S = cube size)
 ORIGINAL_FACE_ROLE = {'A': 'left', 'E': 'right', 'B': 'bottom', 'C': 'back', 'F': 'top', 'D': 'front'}
 ORIGINAL_FACE_CENTRES = {'A': (41.1, 41.1), 'B': (122.312, 41.1), 'C': (41.1, 122.312),
@@ -117,12 +120,8 @@ def outward(face):
     axis, sign = FACES[face]; n = np.zeros(3); n[axis] = sign; return n
 
 
-class CubeBuilder:
-    def __init__(self, parameters=None):
-        self.P = dict(PARAMETERS, **(parameters or {}))
-        self.S, self.t = self.P['cube_size'], self.P['panel_thickness']
-        self.h = self.P['mitre_gap'] / 2
-
+class PanelGeometry:
+    """Plane and edge-frame helpers shared by this model and old_design/ (needs self.S, self.t, self.h)."""
     # ---------- plane helpers ----------
     def depth_form(self, face):
         """depth below the outer face of `face` = a.p + b"""
@@ -155,50 +154,94 @@ class CubeBuilder:
     def box(M, u0, u1, v0, v1, s0, s1):
         return mf.Manifold.cube([u1 - u0, v1 - v0, s1 - s0]).translate([u0, v0, s0]).transform(M)
 
-    @staticmethod
-    def rod_u(M, u0, u1, v, s, r, n=96):
-        """cylinder along local u from u0 to u1, axis at (v, s)"""
-        return mf.Manifold.cylinder(u1 - u0, r, r, n).rotate([0, 90, 0]).translate([u0, v, s]).transform(M)
 
-    def magnet_layout(self):
-        """Local (u, v, s) numbers for one magnet edge, shared by the cube, the coupons and the checks."""
-        P, t = self.P, self.t
-        R = P['magnet_diameter'] / 2; T = P['magnet_thickness']; c = P['magnet_clearance']; vc = P['magnet_inset']
-        ring_top = t + T                                  # pocket magnet rests on the inner face, flush with the ring top
-        block_u0 = ring_top + P['block_gap']
-        slot_u0 = block_u0 + P['magnet_wall']; slot_u1 = slot_u0 + T + 2 * c
-        block_u1 = slot_u1 + P['block_wall']
-        half_body = R + c + P['block_wall']
-        cheek_in = R + c + P['ring_wall'] + P['cheek_clearance']; cheek_out = cheek_in + P['cheek_thickness']
-        return dict(R=R, T=T, c=c, vc=vc, ring_r_in=R + c, ring_r_out=R + c + P['ring_wall'], ring_top=ring_top,
-                    block_u0=block_u0, block_u1=block_u1, slot_u0=slot_u0, slot_u1=slot_u1,
-                    slot_floor=vc - R, block_top=vc + R + c, half_body=max(half_body, cheek_out), cheek_in=cheek_in,
-                    cheek_out=cheek_out, cheek_u0=t + P['cheek_floor_gap'],
-                    pocket_magnet=(t, t + T), slot_magnet=(slot_u0, slot_u0 + T),
-                    magnet_face_gap=slot_u0 - ring_top)
 
-    def joint_parts(self, M, sc):
-        """One magnet joint in edge frame M at s = sc. Returns (add to A, cut from A, add to B, cut from B,
-        (pocket magnet, slot magnet)); A is the panel the pair pulls inward."""
-        L = self.magnet_layout(); t = self.t
-        ring = self.rod_u(M, t - 0.01, L['ring_top'], L['vc'], sc, L['ring_r_out'])
-        pocket = self.rod_u(M, t, L['ring_top'] + 1, L['vc'], sc, L['ring_r_in'])
-        hb, ci, co = L['half_body'], L['cheek_in'], L['cheek_out']
-        block = self.box(M, L['block_u0'], L['block_u1'], t - 0.01, L['block_top'], sc - hb, sc + hb)
-        cheeks = [self.box(M, L['cheek_u0'], L['block_u0'] + 0.01, t - 0.01, L['block_top'], s0, s1)
-                  for s0, s1 in ((sc - co, sc - ci), (sc + ci, sc + co))]
-        slot = self.box(M, L['slot_u0'], L['slot_u1'], L['slot_floor'], L['block_top'] + 1, sc - L['R'] - L['c'], sc + L['R'] + L['c'])
-        magnets = (self.rod_u(M, *L['pocket_magnet'], L['vc'], sc, L['R']), self.rod_u(M, *L['slot_magnet'], L['vc'], sc, L['R']))
-        return [ring], [pocket], [block] + cheeks, [slot], magnets
+def finish_panels(panels, S, t, P, notch, original_white=None, original_black=None):
+    """Cut the coin notch from the front, copy the tripod boss and tiles: returns (panels, whites, black, boss axis)."""
+    panels['front'] = panels['front'] - notch
+    black, boss_axis = add_original_details(panels, S, t, P['boss_copy_radius'], original_white, original_black)
+    return panels, {f: panels[f] - black[f] for f in FACES}, black, boss_axis
 
-    def magnet_edge(self, A, B):
-        """The magnet joint at the middle of edge A-B, A pulled inward."""
-        L = self.magnet_layout(); M = self.edge_matrix(A, B); sc = self.S / 2
-        addA, cutA, addB, cutB, (pocket_magnet, slot_magnet) = self.joint_parts(M, sc)
-        centre = lambda pair: M[:, :3] @ [sum(pair) / 2, L['vc'], sc] + M[:, 3]
-        magnets = [dict(panel=A, kind='pocket', edge=(A, B), solid=pocket_magnet, axis=-outward(A), centre=centre(L['pocket_magnet'])),
-                   dict(panel=B, kind='slot', edge=(A, B), solid=slot_magnet, axis=-outward(A), centre=centre(L['slot_magnet']))]
-        return addA, cutA, addB, cutB, magnets
+
+def build_and_report(builder):
+    """Command-line entry shared with old_design/: build from the original model and print each panel's volume."""
+    import time
+    t0 = time.time(); white_orig, black_orig = load_original()
+    panels, whites, blacks = builder.build(white_orig, black_orig)
+    for f in FACES:
+        print(f, 'volume %.1f mm3' % panels[f].volume(), 'genus', panels[f].genus(), 'status', panels[f].status())
+    print('joint', json.dumps(builder.joint_report()))
+    print('built in %.1f s' % (time.time() - t0))
+    return panels, whites, blacks
+
+
+class CubeBuilder(PanelGeometry):
+    def __init__(self, parameters=None):
+        self.P = dict(PARAMETERS, **(parameters or {}))
+        self.S, self.t = self.P['cube_size'], self.P['panel_thickness']
+        self.h = self.P['mitre_gap'] / 2
+
+    def joint_layout(self):
+        """Local (u, v, s) numbers shared by the cube, the coupons and the checks. A = earlier panel, B = later panel."""
+        P, t = self.P, self.t; c = P['joint_clearance']; H = P['ridge_height']; w = P['ridge_top_width']
+        fin_u0 = t + c; fin_u1 = fin_u0 + P['fin_thickness']
+        loop_v0 = t + c
+        ridge_v0 = t + c
+        ridge_line = (t + H) + (ridge_v0 + H + w)          # the ridge's back face is the plane u + v = ridge_line
+        barb_u = t + H - P['clip_barb_overlap']
+        clip_v0 = ridge_line - barb_u + c * ROOT2           # barb corner exactly 0.2 mm clear of the back face
+        arm_u0 = t + H + c; arm_u1 = arm_u0 + P['clip_arm_thickness']
+        holder_u0 = arm_u1 + c; holder_u1 = holder_u0 + P['clip_holder_length']
+        half_stem = P['clip_stem_width'] / 2; barb_s0 = half_stem + P['clip_arm_length']; barb_s1 = barb_s0 + P['clip_barb_length']
+        return dict(fin_u0=fin_u0, fin_u1=fin_u1, fin_half=P['fin_length'] / 2, fin_v1=t + P['fin_height'],
+                    window_u1=fin_u1 + c, window_half=P['fin_length'] / 2 + c, loop_u1=fin_u1 + c + P['loop_wall'],
+                    post_half=P['fin_length'] / 2 + c + P['loop_wall'], loop_v0=loop_v0, loop_v1=loop_v0 + P['loop_depth'],
+                    bridge_span=P['fin_length'] + 2 * c,
+                    ridge_v0=ridge_v0, ridge_top=t + H, ridge_line=ridge_line, ridge_half=barb_s1 + 0.5,
+                    barb_u=barb_u, clip_v0=clip_v0, clip_v1=clip_v0 + P['clip_thickness'], arm_u0=arm_u0, arm_u1=arm_u1,
+                    half_stem=half_stem, barb_s0=barb_s0, barb_s1=barb_s1, stem_u1=holder_u1 + P['clip_grip'],
+                    holder_u0=holder_u0, holder_u1=holder_u1, slot_half=half_stem + c, holder_half=half_stem + c + P['clip_holder_wall'],
+                    slot_v0=clip_v0 - c, slot_v1=clip_v0 + P['clip_thickness'] + c,
+                    holder_v1=clip_v0 + P['clip_thickness'] + c + P['clip_holder_wall'], holder_bridge_span=2 * (half_stem + c),
+                    barb_deflection=t + H - barb_u)
+
+    def clip_strain(self, deflection=None):
+        """peak bending strain of one clip arm (cantilever): 1.5 x thickness x deflection / length^2"""
+        P = self.P; d = self.joint_layout()['barb_deflection'] if deflection is None else deflection
+        return 1.5 * P['clip_arm_thickness'] * d / P['clip_arm_length'] ** 2
+
+    def fin_parts(self, M, sc):
+        """Fin joint at s = sc in edge frame M: (loop solids for A, fin solid for B)."""
+        L = self.joint_layout(); t = self.t
+        posts = [self.box(M, t - 0.01, L['loop_u1'], L['loop_v0'], L['loop_v1'], s0, s1)
+                 for s0, s1 in ((sc - L['post_half'], sc - L['window_half']), (sc + L['window_half'], sc + L['post_half']))]
+        bridge = self.box(M, L['window_u1'], L['loop_u1'], L['loop_v0'], L['loop_v1'], sc - L['post_half'], sc + L['post_half'])
+        fin = self.box(M, L['fin_u0'], L['fin_u1'], t - 0.01, L['fin_v1'], sc - L['fin_half'], sc + L['fin_half'])
+        return posts + [bridge], [fin]
+
+    def clip_local(self, sc=0.0):
+        """One clip in the local edge frame (u, v, s) at s = sc, seated: a T of boxes, all the same 3 mm thick in v."""
+        L = self.joint_layout(); v0, v1 = L['clip_v0'], L['clip_v1']
+        I = np.eye(4)[:3]
+        parts = [self.box(I, L['arm_u0'], L['stem_u1'], v0, v1, sc - L['half_stem'], sc + L['half_stem']),
+                 self.box(I, L['arm_u0'], L['arm_u1'], v0, v1, sc - L['barb_s1'], sc + L['barb_s1'])]
+        parts += [self.box(I, L['barb_u'], L['arm_u0'] + 0.01, v0, v1, s0, s1)
+                  for s0, s1 in ((sc - L['barb_s1'], sc - L['barb_s0']), (sc + L['barb_s0'], sc + L['barb_s1']))]
+        return mf.Manifold.batch_boolean(parts, mf.OpType.Add)
+
+    def clip_parts(self, M, sc):
+        """Clip joint at s = sc: (ridge for A, slotted holder for B, clip solid, barb solids)."""
+        L = self.joint_layout(); t = self.t; H = self.P['ridge_height']; w = self.P['ridge_top_width']
+        r0 = L['ridge_v0']; e = 0.01
+        prof = [(t - e, r0 - e), (t + H, r0 + H), (t + H, r0 + H + w), (t - e, r0 + 2 * H + w + e)]
+        pts = [(u, v, s) for u, v in prof for s in (sc - L['ridge_half'], sc + L['ridge_half'])]
+        ridge = mf.Manifold.hull_points(pts).transform(M)
+        holder = self.box(M, L['holder_u0'], L['holder_u1'], t - 0.01, L['holder_v1'], sc - L['holder_half'], sc + L['holder_half']) \
+            - self.box(M, L['holder_u0'] - 1, L['holder_u1'] + 1, L['slot_v0'], L['slot_v1'], sc - L['slot_half'], sc + L['slot_half'])
+        I = np.eye(4)[:3]
+        barbs = [self.box(I, L['barb_u'], L['arm_u0'], L['clip_v0'], L['clip_v1'], s0, s1).transform(M)
+                 for s0, s1 in ((sc - L['barb_s1'], sc - L['barb_s0']), (sc + L['barb_s0'], sc + L['barb_s1']))]
+        return [ridge], [holder], self.clip_local(sc).transform(M), barbs
 
     # ---------- panels ----------
     def bare_panel(self, face):
@@ -211,24 +254,27 @@ class CubeBuilder:
     def build(self, original_white=None, original_black=None):
         S, P = self.S, self.P
         panels = {f: self.bare_panel(f) for f in FACES}
-        adds = {f: [] for f in FACES}; cuts = {f: [] for f in FACES}; self.magnets = []
-        for A, B in MAGNET_EDGES:
-            addA, cutA, addB, cutB, mags = self.magnet_edge(A, B)
-            adds[A] += addA; cuts[A] += cutA; adds[B] += addB; cuts[B] += cutB; self.magnets += mags
+        adds = {f: [] for f in FACES}; self.clips = []; self.bought_parts = []   # nothing to buy: printed plastic only
+        clipped = set(CLIP_EDGES)
+        for A, B in EDGES:
+            M = self.edge_matrix(A, B); sc = S / 2
+            fin_at = [sc - P['clip_edge_fin_offset'], sc + P['clip_edge_fin_offset']] if (A, B) in clipped else [sc]
+            for s in fin_at:
+                loop, fin = self.fin_parts(M, s); adds[A] += loop; adds[B] += fin
+            if (A, B) in clipped:
+                ridge, holder, clip, barbs = self.clip_parts(M, sc)
+                adds[A] += ridge; adds[B] += holder
+                self.clips.append(dict(receiver=A, carrier=B, edge=(A, B), solid=clip, barbs=barbs, frame=M, s=sc))
         for f in FACES:
-            m = mf.Manifold.batch_boolean([panels[f]] + adds[f], mf.OpType.Add)
-            panels[f] = m - mf.Manifold.batch_boolean(cuts[f], mf.OpType.Add)
+            panels[f] = mf.Manifold.batch_boolean([panels[f]] + adds[f], mf.OpType.Add)
         # coin notch on the front panel's bottom edge, for prying the front off; straight walls, so it prints face down
         w = P['notch_width']; nd = P['notch_depth']
         notch = mf.Manifold.cube([w, self.t + 2, nd + 1]).translate([S / 2 - w / 2, -1, -1])
-        panels['front'] = panels['front'] - notch
-        black, self.boss_axis = add_original_details(panels, S, self.t, P['boss_copy_radius'], original_white, original_black)
-        whites = {f: panels[f] - black[f] for f in FACES}
+        panels, whites, black, self.boss_axis = finish_panels(panels, S, self.t, P, notch, original_white, original_black)
         return panels, whites, black
 
     def joint_report(self):
-        L = self.magnet_layout()
-        return {k: round(float(v), 3) for k, v in L.items() if not isinstance(v, tuple)}
+        return {k: round(float(v), 3) for k, v in self.joint_layout().items()}
 
 
 def print_pose(face):
@@ -238,13 +284,6 @@ def print_pose(face):
 
 
 if __name__ == '__main__':
-    import os, time
-    overrides = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
-    t0 = time.time()
-    white_orig, black_orig = load_original()
-    builder = CubeBuilder(overrides)
-    panels, whites, blacks = builder.build(white_orig, black_orig)
-    for f in FACES:
-        print(f, 'volume %.1f mm3' % panels[f].volume(), 'genus', panels[f].genus(), 'status', panels[f].status())
-    print('magnets', len(builder.magnets), 'joint', json.dumps(builder.joint_report()))
-    print('built in %.1f s' % (time.time() - t0))
+    builder = CubeBuilder(json.loads(sys.argv[1]) if len(sys.argv) > 1 else {})
+    build_and_report(builder)
+    print('clips', len(builder.clips), 'peak clip strain %.2f %%' % (100 * builder.clip_strain()))

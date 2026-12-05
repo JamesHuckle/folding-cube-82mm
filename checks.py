@@ -1,44 +1,68 @@
-"""Geometry and printability checks for the magnet cube. Prints one line per check with PASS/FAIL."""
-import json, math, sys, itertools
+"""Geometry and printability checks for the all-printed cube. Prints one line per check with PASS/FAIL."""
+import ast, json, math, re, subprocess, sys, itertools
 import numpy as np, manifold3d as mf
 from shapely.geometry import Point
-from modular_cube import (CubeBuilder, FACES, MAGNET_EDGES, load_original, to_manifold, to_trimesh, print_pose, outward,
-                          face_local_to_assembly, invert_affine, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES, ORIGINAL_BOSS_CENTRE)
+from modular_cube import (CubeBuilder, PARAMETERS, FACES, ORDER, EDGES, CLIP_EDGES, CLIP_PRINT, load_original, to_manifold, to_trimesh,
+                          print_pose, outward, face_local_to_assembly, invert_affine, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES,
+                          ORIGINAL_BOSS_CENTRE)
 from printability import overhang_report, thin_report, clearance_report, MIN_CLEARANCE
-from magnet_force import pull
 
 overrides = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 white_orig, black_orig = load_original()
 B = CubeBuilder(overrides); panels, whites, blacks = B.build(white_orig, black_orig)
-S, P, L = B.S, B.P, B.magnet_layout()
-names = list(FACES); magnets = B.magnets
+S, P, L = B.S, B.P, B.joint_layout()
+names = list(FACES); clips = B.clips
 results = []
 def report(name, ok, detail):
     results.append(bool(ok)); print(('PASS' if ok else 'FAIL'), name, '|', detail, flush=True)
+def union(parts): return mf.Manifold.batch_boolean(list(parts), mf.OpType.Add) if parts else mf.Manifold()
+def hit(a, b): return (a ^ b).volume() > 1e-6
+clip_name = lambda c: f"clip {c['carrier']}->{c['receiver']}"
+carried = {f: [c for c in clips if c['carrier'] == f] for f in names}
 
-# 1. each panel is a closed solid
+# 1. printed parts only: no magnet, screw, pin, insert or any other bought part, in the parameters or the built parts.
+#    The same scan is run on the rejected magnet version (git 9ee96ef) to prove it catches one.
+BOUGHT_PART_WORDS = ('magnet', 'screw', 'bolt', 'nut', 'insert', 'pin', 'dowel', 'spring', 'bearing', 'glue', 'washer', 'rivet', 'ball')
+def bought_part_features(parameters, builder=None):
+    found = [k for k in parameters if set(re.split(r'[_\W]+', k.lower())) & set(BOUGHT_PART_WORDS)]
+    if builder is not None:
+        found += [f'builder.{a}' for a in vars(builder) if set(re.split(r'[_\W]+', a.lower())) & set(BOUGHT_PART_WORDS)]
+        found += [f'bought part {p}' for p in getattr(builder, 'bought_parts', ['bought_parts list missing'])]
+    return found
+found = bought_part_features(PARAMETERS, B) + bought_part_features(P)
+src = subprocess.run(['git', 'show', '9ee96ef:modular_cube.py'], capture_output=True, text=True).stdout
+tree = ast.parse(src); call = next(n.value for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], 'id', '') == 'PARAMETERS')
+rejected_keys = {kw.arg: None for kw in call.keywords}
+rejected_found = bought_part_features(rejected_keys)
+parts_list = [f'panel {f}' for f in names] + [clip_name(c) for c in clips]
+report('printed parts only, nothing to buy: no magnet, screw, pin, insert or other bought-part feature in PARAMETERS or the built parts',
+       not found and B.bought_parts == [] and len(parts_list) == 10 and rejected_found,
+       f"bought-part features found: {found or 'none'}; parts: {len(parts_list)} printed ({', '.join(parts_list)}); "
+       f"same scan on the rejected magnet version 9ee96ef flags {len(rejected_found)}: {', '.join(rejected_found[:4])} ...")
+
+# 2. each panel and clip is a closed solid
 for f in names:
     tm = to_trimesh(panels[f])
     report(f'watertight {f}', tm.is_watertight and panels[f].status() == mf.Error.NoError,
            f'watertight={tm.is_watertight} genus={panels[f].genus()} volume={panels[f].volume():.1f} mm3')
+cl_local = B.clip_local()
+report('watertight clip (x4 on the cube + 2 spares)', to_trimesh(cl_local).is_watertight and cl_local.genus() == 0,
+       f'genus {cl_local.genus()}, volume {cl_local.volume():.1f} mm3, {cl_local.volume() * 1.24e-3:.2f} g PLA each')
 
-# 2. assembled pose: no overlaps between panels, or between magnets and anything
-solids = {f: panels[f] for f in names}
-for i, m in enumerate(magnets): solids[f"magnet{i:02d}_{m['kind']}_{m['panel']}"] = m['solid']
+# 3. assembled pose: no overlaps between any two of the 10 parts
+solids = {**{f: panels[f] for f in names}, **{clip_name(c): c['solid'] for c in clips}}
 worst = [f'{a}-{b}:{v:.4f}' for a, b in itertools.combinations(solids, 2) if (v := (solids[a] ^ solids[b]).volume()) > 1e-6]
-report('assembled: zero overlap between the 6 panels and 24 magnets (435 pairs)', not worst, ', '.join(worst[:6]) or 'every pair 0.0000 mm3')
-
+report('assembled: zero overlap between the 6 panels and 4 clips (45 pairs)', not worst, ', '.join(worst[:6]) or 'every pair 0.0000 mm3')
 touching = [(a, b, panels[a].min_gap(panels[b], 2.0)) for a, b in itertools.combinations(names, 2)]
 touching = [(a, b, g) for a, b, g in touching if g < 2.0]
 mitre_ok = all(abs(g - P['mitre_gap']) < 2e-3 for _, _, g in touching)
 report(f"every touching panel pair is separated by the mitre gap {P['mitre_gap']:.2f} mm (12 edges)", len(touching) == 12 and mitre_ok,
        ', '.join(f'{a}-{b} {g:.3f}' for a, b, g in touching))
-u = mf.Manifold.batch_boolean([panels[f] for f in names], mf.OpType.Add)
-bb = np.array(u.bounding_box())
-report('outer box 82.0 +/- 0.05 mm (bosses and magnets inside)', np.all(np.abs(bb[:3]) < 0.05) and np.all(np.abs(bb[3:] - S) < 0.05),
+u = union(solids.values()); bb = np.array(u.bounding_box())
+report('outer box 82.0 +/- 0.05 mm (every joint part inside)', np.all(np.abs(bb[:3]) < 0.05) and np.all(np.abs(bb[3:] - S) < 0.05),
        f'bbox min {bb[:3].round(3).tolist()} max {bb[3:].round(3).tolist()}')
 
-# 3. outer surface has no holes except the thread countersink and the coin notch
+# 4. outer surface has no holes except the thread countersink and the coin notch
 def face_area_at_depth(solid, face, depth, thick=0.02):
     axis, sign = FACES[face]
     lo = [-1.0] * 3; size = [S + 2] * 3; size[axis] = thick
@@ -54,71 +78,82 @@ for f in names:
         if deficit > allowance: bad.append(f'{f}@{d}: {deficit:.1f}>{allowance:.1f}')
 report('no pocket or slot breaks through an outer face', not bad, ', '.join(bad) or f'every face within seam allowance (right face seams {ref[0.05]:.1f} / {ref[1.0]:.1f} mm2)')
 
-# 4. mobility: nudge each panel 0.5 mm along each axis against the others: only its own outward direction is free
-free = []
-for f in names:
-    others = mf.Manifold.batch_boolean([panels[g] for g in names if g != f], mf.OpType.Add)
-    for axis, sgn in itertools.product(range(3), (1, -1)):
-        d = [0, 0, 0]; d[axis] = 0.5 * sgn
-        if (panels[f].translate(d) ^ others).volume() < 1e-4: free.append((f, axis, sgn))
-expected = sorted((f, FACES[f][0], FACES[f][1]) for f in names)
-report('mobility: each panel can move only straight outward (mitres + shear-key cheeks block the rest)', sorted(free) == expected,
-       'free moves: ' + ', '.join(f"{f} {'+-'[s < 0]}{'xyz'[a]}" for f, a, s in free))
+# 5. mobility: nudge each panel (carrying its clips) and each clip 0.5 mm along each axis against everything else
+def free_moves(movers, with_clips):
+    out = []
+    for label, mine, rest in movers:
+        for axis, sgn in itertools.product(range(3), (1, -1)):
+            d = [0, 0, 0]; d[axis] = 0.5 * sgn
+            if not hit(mine.translate(d), rest): out.append(f"{label} {'+-'[sgn < 0]}{'xyz'[axis]}")
+    return out
+movers = [(f, union([panels[f]] + [c['solid'] for c in carried[f]]),
+           union([panels[g] for g in names if g != f] + [c['solid'] for c in clips if c['carrier'] != f])) for f in names]
+movers += [(clip_name(c), c['solid'], union([panels[g] for g in names] + [d['solid'] for d in clips if d is not c])) for c in clips]
+free_with = free_moves(movers, True)
+free_without = free_moves([(f, panels[f], union([panels[g] for g in names if g != f])) for f in names], False)
+report('mobility: with the 4 clips in, no panel and no clip can move 0.5 mm in any direction; without them only the front comes off (-y)',
+       free_with == [] and free_without == ['front -y'], f"free with clips: {free_with or 'none'}; free without clips: {free_without}")
 
-# 5. assembly path: every panel slides out (and in) along its normal with all five others in place, 0.25 mm steps over 20 mm,
-#    carrying its magnets. If each panel can be the last one in, any assembly order works.
-hits = {}
-for f in names:
-    mine = mf.Manifold.batch_boolean([panels[f]] + [m['solid'] for m in magnets if m['panel'] == f], mf.OpType.Add)
-    rest = mf.Manifold.batch_boolean([panels[g] for g in names if g != f] + [m['solid'] for m in magnets if m['panel'] != f], mf.OpType.Add)
-    n = outward(f)
-    hits[f] = [round(d, 2) for d in np.arange(0.25, 20.01, 0.25) if (mine.translate((n * d).tolist()) ^ rest).volume() > 1e-6]
-report('assembly path: each panel (with its magnets) comes off straight outward with the other five in place, 80 poses each',
-       not any(hits.values()), '; '.join(f'{f}: {len(h)} collisions' for f, h in hits.items()))
+# 6. assembly path, in order: each panel (carrying its clips) slides in from 20 mm out along its normal, 0.25 mm steps, with every
+#    earlier panel and clip in place. Only clip barbs may touch, only their own ridge; measure how far each barb must bend (+u)
+#    to pass. Taking apart is the same path in reverse.
+def sweep(body, barbs, bend_dirs, static, direction, travel=20.0):
+    poses = np.arange(0.25, travel + 0.01, 0.25)
+    body_hits = [d for d in poses if hit(body.translate((direction * d).tolist()), static)]
+    barb_hits = [d for d in poses if any(hit(b.translate((direction * d).tolist()), static) for b in barbs)]
+    bend = None
+    if barb_hits:
+        for k in range(1, 41):
+            dd = 0.05 * k
+            if not any(hit(b.translate((direction * d + n * dd).tolist()), static) for d in barb_hits for b, n in zip(barbs, bend_dirs)):
+                bend = dd; break
+    return body_hits, barb_hits, bend
+rows, ok6, bends = [], True, []
+for i, f in enumerate(ORDER):
+    earlier = ORDER[:i]
+    static = union([panels[g] for g in earlier] + [c['solid'] for c in clips if c['carrier'] in earlier])
+    barbs = [b for c in carried[f] for b in c['barbs']]
+    dirs = [c['frame'][:, 0] for c in carried[f] for _ in c['barbs']]
+    body = union([panels[f]] + [c['solid'] - union(c['barbs']) for c in carried[f]])
+    if static.is_empty(): rows.append(f'{f}: first, nothing to hit'); continue
+    body_hits, barb_hits, bend = sweep(body, barbs, dirs, static, outward(f))
+    expect_latch = bool(carried[f])
+    ok = not body_hits and (bool(barb_hits) == expect_latch) and (not expect_latch or (bend is not None and bend <= L['barb_deflection'] + 0.05))
+    ok6 &= ok
+    if bend: bends.append(bend)
+    rows.append(f"{f}: body collisions {len(body_hits)}, barb contacts {len(barb_hits)} poses" + (f", barbs pass after bending {bend:.2f} mm" if bend else ''))
+report('assembly path in order bottom, left, right, back, top, front: each panel slides straight in with all earlier parts in place; '
+       'only the clip barbs touch, and only their ridge', ok6, '; '.join(rows))
 
-# 6. magnets: 12 coaxial pairs, every panel pulled inward on two opposite edges, pull per panel, lateral clearance
-pairs = [(magnets[2 * i], magnets[2 * i + 1]) for i in range(len(MAGNET_EDGES))]
-coax = []
-for a, b in pairs:
-    d = b['centre'] - a['centre']; axis = a['axis']
-    off_axis = np.linalg.norm(d - (d @ axis) * axis)
-    coax.append((round(float(d @ axis), 3), round(float(off_axis), 4)))
-pulled = {f: [B_ for A_, B_ in MAGNET_EDGES if A_ == f] for f in names}
-opposite = all(len(v) == 2 and FACES[v[0]][0] == FACES[v[1]][0] for v in pulled.values())
-F_pair = pull(P['magnet_diameter'], P['magnet_thickness'], L['magnet_face_gap'])
-report(f"magnets: 24 = 12 coaxial pairs, each panel pulled inward on 2 opposite edges, >= 10 N per panel",
-       len(magnets) == 24 and all(abs(c[0] - (L['slot_magnet'][0] - L['pocket_magnet'][0])) < 1e-3 and c[1] < 1e-3 for c in coax) and opposite and 2 * F_pair >= 10,
-       f"centre spacing along axis {sorted(set(c[0] for c in coax))} mm, off-axis {max(c[1] for c in coax)} mm; face gap {L['magnet_face_gap']:.2f} mm "
-       f"-> {F_pair:.1f} N per pair, {2 * F_pair:.1f} N per panel; pulled by: " + ', '.join(f'{f}<-{"+".join(v)}' for f, v in pulled.items()))
-lat = []
-for m in magnets:
-    A_, B_ = m['edge']; up_u = -outward(A_); up_v = -outward(B_)
-    if m['kind'] == 'pocket': lifted = m['solid'].translate((up_u * 0.5).tolist())
-    else: lifted = m['solid'].translate((up_u * P['magnet_clearance'] + up_v * 0.5).tolist())
-    lat.append(lifted.min_gap(panels[m['panel']], 1.0))
-report(f"magnet pockets and slots: lateral clearance >= {MIN_CLEARANCE:.2f} mm per side (magnet lifted off its seat)", min(lat) >= MIN_CLEARANCE - 1e-3,
-       f'smallest {min(lat):.3f} mm, largest {max(lat):.3f} mm over 24 magnets')
+# 7. clip strain (from PARAMETERS) and zero strain once seated
+eps_design = B.clip_strain(); eps_measured = B.clip_strain(max(bends) if bends else 0)
+seated_gap = min(c['solid'].min_gap(panels[c['receiver']], 1.0) for c in clips)
+report(f"clip strain <= {100 * P['clip_max_strain']:.0f} %: 1.5 x {P['clip_arm_thickness']} mm x deflection / {P['clip_arm_length']} mm^2; "
+       'seated clips touch nothing (zero strain)',
+       eps_design <= P['clip_max_strain'] and eps_measured <= P['clip_max_strain'] and seated_gap >= MIN_CLEARANCE - 1e-3,
+       f"design deflection {L['barb_deflection']:.2f} mm -> {100 * eps_design:.2f} %; measured in the assembly sweep {max(bends) if bends else 0:.2f} mm "
+       f"-> {100 * eps_measured:.2f} %; seated barb-to-ridge gap {seated_gap:.3f} mm")
 
-# 7. printability (strict): overhangs, thin features, clearances; the copied thread boss is the original part James printed
+# 8. printability (strict) of every printed part: 6 panels and the clip; the copied thread boss is the original part James printed
 bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; boss_xy = (bx - (cx - 41.0), by - (cy - 41.0))
 def boss_mask(cen): return np.hypot(cen[:, 0] - boss_xy[0], cen[:, 1] - boss_xy[1]) < 12.3
-def printability(panels_, pose, pairs_):
+def printability(panels_, pose, pairs_, extra=()):
     rows, ok = [], True
-    for f in names:
-        part = panels_[f].transform(pose(f))
+    for f, part in [(f, panels_[f].transform(pose(f))) for f in names] + list(extra):
         o = overhang_report(part, boss_mask if f == 'left' else None)
         t = thin_report(part, Point(*boss_xy).buffer(12.3) if f == 'left' else None)
         ok &= o['ok'] and t['ok']
-        rows.append(f"{f}: overhang {o['flagged_area_mm2']} mm2 in {len(o['regions'])} regions, bridges {len(o['bridges'])}, thin {t['count']}")
+        rows.append(f"{f}: overhang {o['flagged_area_mm2']} mm2 in {len(o['regions'])} regions, bridges {len(o['bridges'])} "
+                    f"(widest {max([x['span_mm'] for x in o['bridges']], default=0)} mm), thin {t['count']}")
     c = clearance_report(pairs_)
     ok &= c['ok']
     return ok, rows, c
-new_pairs = [(f'{a}-{b}', panels[a], panels[b]) for a, b, _ in touching]
-ok, rows, c = printability(panels, print_pose, new_pairs)
+new_pairs = [(f'{a}-{b}', solids[a], solids[b]) for a, b in itertools.combinations(solids, 2) if solids[a].min_gap(solids[b], 1.0) < 1.0]
+ok, rows, c = printability(panels, print_pose, new_pairs, [('clip', cl_local.transform(CLIP_PRINT))])
 report('printability: no downward face flatter than 60 deg (bridges <= 5 mm allowed), nothing under 0.8 mm, gaps >= 0.20 mm',
-       ok, '; '.join(rows) + f"; smallest gap {c['smallest']['pair']} {c['smallest']['gap_mm']} mm")
+       ok, '; '.join(rows) + f"; {len(new_pairs)} neighbouring part pairs, smallest gap {c['smallest']['pair']} {c['smallest']['gap_mm']} mm")
 
-# 8. the same check rejects the old T-key design James printed (proof it catches the real problem)
+# 9. the same check rejects the old T-key design James printed (proof it catches the real problem)
 from old_design import modular_cube_t_keys as old
 old_panels, _, _ = old.CubeBuilder().build(white_orig, black_orig)
 old_pairs = [(f'{a}-{b}', old_panels[a], old_panels[b]) for a, b in itertools.combinations(names, 2) if old_panels[a].min_gap(old_panels[b], 1.0) < 1.0]
@@ -126,7 +161,7 @@ old_ok, old_rows, old_c = printability(old_panels, old.print_pose, old_pairs)
 report('printability check FAILS the old T-key design (as James found on the printer)', not old_ok,
        '; '.join(old_rows) + f"; clearance failures {len(old_c['bad'])}, e.g. " + ', '.join(f"{r['pair']} {r['gap_mm']} mm" for r in old_c['bad'][:3]))
 
-# 9. marker tiles: identical to the original, placed on the right faces
+# 10. marker tiles: identical to the original, placed on the right faces
 parts = black_orig.split(only_watertight=False)
 diffs = []
 for face, role in ORIGINAL_FACE_ROLE.items():
@@ -141,7 +176,7 @@ for face, role in ORIGINAL_FACE_ROLE.items():
 report('marker tiles match the folded original (sym diff ~0) and sit inside their panel', all(d[3] < 0.01 and d[4] < 0.01 for d in diffs),
        '; '.join(f'{a}->{b}: tiles {v:.1f} mm3, sym diff {s:.4f}, outside panel {i:.4f}' for a, b, v, s, i in diffs))
 
-# 10. tripod thread region identical to the original, and its pitch re-measured on the new mesh
+# 11. tripod thread region identical to the original, and its pitch re-measured on the new mesh
 r = 11.8
 cyl = mf.Manifold.cylinder(14.0, r, r, 256).translate([bx, by, 0.0])
 orig_region = to_manifold(white_orig) ^ cyl
@@ -157,22 +192,20 @@ report('tripod thread region identical to original (sym diff < 0.01 mm3); pitch 
        sym < 0.01 and abs(best[1] - 1.2695) < 0.05 and abs(2 * tr.min() - 5.194) < 0.05 and abs(2 * tr.max() - 6.936) < 0.05,
        f'sym diff {sym:.4f} mm3 (region volume {orig_region.volume():.1f} mm3); new pitch {best[1]:.4f} (orig 1.2695), minor {2*tr.min():.3f} (orig 5.194), major {2*tr.max():.3f} (orig 6.936)')
 
-# 11. fit coupons: closed, zero overlap, mitre gap, labelled magnet clearance, printable
-from coupons import magnet_pair, MAGNET_CLEARANCES, RING_PRINT, BLOCK_PRINT
-cc, cok = [], True
-for i, cl in enumerate(MAGNET_CLEARANCES):
-    A, Bp, mags = magnet_pair(cl, i)
-    closed = to_trimesh(A).is_watertight and to_trimesh(Bp).is_watertight
-    overlap = (A ^ Bp).volume() + sum((m ^ A).volume() + (m ^ Bp).volume() for m in mags)
-    pocket_gap = mags[0].translate([0.5, 0, 0]).min_gap(A, 1.0)
-    slot_gap = mags[1].translate([cl, 0.5, 0]).min_gap(Bp, 1.0)
-    pr = [overhang_report(A.transform(RING_PRINT)), overhang_report(Bp.transform(BLOCK_PRINT))]
-    th = [thin_report(A.transform(RING_PRINT)), thin_report(Bp.transform(BLOCK_PRINT))]
-    ok = closed and overlap < 1e-6 and abs(A.min_gap(Bp, 1.0) - P['mitre_gap']) < 2e-3 and abs(pocket_gap - cl) < 2e-3 \
-        and abs(slot_gap - cl) < 2e-3 and all(x['ok'] for x in pr + th)
-    cok &= ok
-    cc.append(f'{cl:.2f}: closed {closed}, overlap {overlap:.4f} mm3, mitre gap {A.min_gap(Bp, 1.0):.3f}, pocket {pocket_gap:.3f}, slot {slot_gap:.3f}, '
-              f"overhang {sum(x['flagged_area_mm2'] for x in pr)} mm2, thin {sum(x['count'] for x in th)}")
-report('fit coupons: closed, zero overlap, mitre gap, magnet clearance as labelled, printable', cok, '; '.join(cc))
+# 12. fit coupon: closed, zero overlap, gaps, printable, and the same insertion sweep as the cube
+from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT
+rc, cc_, clp, cbarbs, cb = coupon(overrides)
+closed = all(to_trimesh(m).is_watertight for m in (rc, cc_, clp))
+overlap = (rc ^ cc_).volume() + (clp ^ rc).volume() + (clp ^ cc_).volume()
+gaps = [rc.min_gap(cc_, 1.0), clp.min_gap(rc, 1.0), clp.min_gap(cc_, 1.0)]
+pr = [(n, overhang_report(m.transform(T)), thin_report(m.transform(T))) for n, m, T in
+      (('receiver', rc, RECEIVER_PRINT), ('carrier', cc_, CARRIER_PRINT), ('clip', cb.clip_local(), CLIP_PRINT))]
+body_hits, barb_hits, bend = sweep(cc_ + (clp - union(cbarbs)), cbarbs, [np.array([1.0, 0, 0])] * 2, rc, np.array([0, -1.0, 0]), 15.0)
+cok = closed and overlap < 1e-6 and min(gaps) >= MIN_CLEARANCE - 1e-3 and all(o['ok'] and t['ok'] for _, o, t in pr) and not body_hits \
+    and barb_hits and bend is not None and bend <= L['barb_deflection'] + 0.05
+report('fit coupon: closed, zero overlap, gaps >= 0.20 mm, printable, carrier slides on with only the barbs bending', cok,
+       f"closed {closed}, overlap {overlap:.4f} mm3, gaps receiver-carrier {gaps[0]:.3f} clip-receiver {gaps[1]:.3f} clip-carrier {gaps[2]:.3f}; "
+       + ', '.join(f"{n}: overhang {o['flagged_area_mm2']} mm2, thin {t['count']}" for n, o, t in pr)
+       + f"; body collisions {len(body_hits)}, barb contacts {len(barb_hits)}, barbs pass after bending {bend} mm")
 
 print('SUMMARY', sum(results), 'of', len(results), 'checks passed')
