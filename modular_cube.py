@@ -92,6 +92,27 @@ def load_original(path='original/unz/3D/3dmodel.model'):
     return bodies['1'], bodies['2']   # white, black
 
 
+def add_original_details(panels, S, t, boss_copy_radius, original_white=None, original_black=None):
+    """Copy the original 1/4"-20 tripod boss into panels['left'] (in place) and return (black tiles per face, boss axis)."""
+    black = {f: mf.Manifold() for f in FACES}; boss_axis = None
+    if original_white is not None:
+        bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; r = boss_copy_radius
+        cyl = mf.Manifold.cylinder(14.02, r, r, 256).translate([bx, by, -0.01])
+        local = (to_manifold(original_white) ^ cyl).translate([-(cx - 41.0), -(cy - 41.0), 0])
+        M = face_local_to_assembly('A', S)
+        hole = mf.Manifold.cylinder(t + 0.02, r - 0.05, r - 0.05, 256).translate([bx - (cx - 41.0), by - (cy - 41.0), -0.01])
+        panels['left'] = (panels['left'] - hole.transform(M)) + local.transform(M)
+        boss_axis = M[:, :3] @ np.array([bx - (cx - 41.0), by - (cy - 41.0), 0]) + M[:, 3]
+    if original_black is not None:
+        for part in original_black.split(only_watertight=False):
+            ctr = part.bounds.mean(0)[:2]
+            face = min(ORIGINAL_FACE_CENTRES, key=lambda k: np.hypot(*(ctr - np.array(ORIGINAL_FACE_CENTRES[k]))))
+            cx, cy = ORIGINAL_FACE_CENTRES[face]
+            piece = to_manifold(part).translate([-(cx - 41.0), -(cy - 41.0), 0]).transform(face_local_to_assembly(face, S))
+            black[ORIGINAL_FACE_ROLE[face]] += piece
+    return black, boss_axis
+
+
 def outward(face):
     axis, sign = FACES[face]; n = np.zeros(3); n[axis] = sign; return n
 
@@ -201,23 +222,7 @@ class CubeBuilder:
         w = P['notch_width']; nd = P['notch_depth']
         notch = mf.Manifold.cube([w, self.t + 2, nd + 1]).translate([S / 2 - w / 2, -1, -1])
         panels['front'] = panels['front'] - notch
-        black = {f: mf.Manifold() for f in FACES}
-        if original_white is not None:
-            # the original 1/4"-20 tripod thread and its boss, copied unchanged from original face A
-            bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; r = P['boss_copy_radius']
-            cyl = mf.Manifold.cylinder(14.02, r, r, 256).translate([bx, by, -0.01])
-            local = (to_manifold(original_white) ^ cyl).translate([-(cx - 41.0), -(cy - 41.0), 0])
-            M = face_local_to_assembly('A', S)
-            hole = mf.Manifold.cylinder(self.t + 0.02, r - 0.05, r - 0.05, 256).translate([bx - (cx - 41.0), by - (cy - 41.0), -0.01])
-            panels['left'] = (panels['left'] - hole.transform(M)) + local.transform(M)
-            self.boss_axis = M[:, :3] @ np.array([bx - (cx - 41.0), by - (cy - 41.0), 0]) + M[:, 3]
-        if original_black is not None:
-            for part in original_black.split(only_watertight=False):
-                ctr = part.bounds.mean(0)[:2]
-                face = min(ORIGINAL_FACE_CENTRES, key=lambda k: np.hypot(*(ctr - np.array(ORIGINAL_FACE_CENTRES[k]))))
-                cx, cy = ORIGINAL_FACE_CENTRES[face]
-                piece = to_manifold(part).translate([-(cx - 41.0), -(cy - 41.0), 0]).transform(face_local_to_assembly(face, S))
-                black[ORIGINAL_FACE_ROLE[face]] += piece
+        black, self.boss_axis = add_original_details(panels, S, self.t, P['boss_copy_radius'], original_white, original_black)
         whites = {f: panels[f] - black[f] for f in FACES}
         return panels, whites, black
 

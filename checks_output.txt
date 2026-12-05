@@ -1,22 +1,20 @@
-PASS watertight left | watertight=True genus=0 volume=24657.4 mm3
-PASS watertight right | watertight=True genus=0 volume=20103.1 mm3
-PASS watertight front | watertight=True genus=0 volume=21298.7 mm3
-PASS watertight back | watertight=True genus=0 volume=21503.5 mm3
-PASS watertight bottom | watertight=True genus=0 volume=21503.5 mm3
-PASS watertight top | watertight=True genus=0 volume=21151.8 mm3
-PASS assembled pairwise intersection (wedge off) = 0 mm3 | all 15 pairs 0.0000 mm3
-PASS minimum gap between touching panels >= seat clearance | smallest: right-top 0.030 mm, right-bottom 0.030 mm, right-back 0.030 mm, left-bottom 0.030 mm, left-back 0.030 mm, left-top 0.030 mm ... largest touching pair front-bottom 0.150 mm
-PASS outer box 82.0 +/- 0.05 mm (boss and keys inside) | bbox min [0.0, 0.0, 0.0] max [82.0, 82.0, 82.0]
-PASS no slot breaks through an outer face | every face within seam allowance (right face seams 51.1 / 68.5 mm2)
-PASS mobility: only the front key moves, only up (+z) | free moves: front +z
-PASS sweep bottom (slides in from the front along left/right), 91 poses | collisions: none, 0.0000 mm3 at every pose
-PASS sweep back (slides down, lands on bottom mitre), 91 poses | collisions: none, 0.0000 mm3 at every pose
-PASS sweep top (slides in from the front, lands on back mitre), 91 poses | collisions: none, 0.0000 mm3 at every pose
-PASS sweep front (pushed straight in 8 mm high, then slid down 8 mm), 54 poses | collisions: none, 0.0000 mm3 at every pose
-PASS no overhang steeper than 45 deg in print pose (normal z >= -0.7072) | left: min nz -0.7071, steeper area 0.000 mm2, height 14.0 mm; right: min nz -0.7071, steeper area 0.000 mm2, height 7.09 mm; front: min nz -0.7071, steeper area 0.000 mm2, height 8.06 mm; back: min nz -0.7071, steeper area 0.000 mm2, height 8.23 mm; bottom: min nz -0.7071, steeper area 0.000 mm2, height 8.23 mm; top: min nz
-PASS joint walls, lip and neck >= 1.2 mm | {"lip_thickness_mm": 1.275, "neck_width_mm": 2.0, "head_depth_mm": 1.2, "slot_to_outer_face_wall_mm": 1.202, "slot_to_rail_top_wall_mm": 1.25, "rail_reach_from_each_outer_face_mm": 11.284, "rail_gap_at_corners_mm": 0.716}
-PASS marker tiles match the folded original (sym diff ~0) and sit inside their panel | A->left: tiles 1189.0 mm3, sym diff 0.0000, outside panel 0.0000; E->right: tiles 1408.6 mm3, sym diff 0.0000, outside panel 0.0000; B->bottom: tiles 1470.5 mm3, sym diff 0.0000, outside panel 0.0000; C->back: tiles 1375.0 mm3, sym diff 0.0000, outside panel 0.0000; F->top: tiles 1436.7 mm3, sym diff 0.0000, out
+PASS watertight left | watertight=True genus=0 volume=24194.3 mm3
+PASS watertight right | watertight=True genus=0 volume=19640.0 mm3
+PASS watertight front | watertight=True genus=0 volume=19615.8 mm3
+PASS watertight back | watertight=True genus=0 volume=19640.0 mm3
+PASS watertight bottom | watertight=True genus=0 volume=19640.0 mm3
+PASS watertight top | watertight=True genus=0 volume=19640.0 mm3
+PASS assembled: zero overlap between the 6 panels and 24 magnets (435 pairs) | every pair 0.0000 mm3
+PASS every touching panel pair is separated by the mitre gap 0.20 mm (12 edges) | left-front 0.200, left-back 0.200, left-bottom 0.200, left-top 0.200, right-front 0.200, right-back 0.200, right-bottom 0.200, right-top 0.200, front-bottom 0.200, front-top 0.200, back-bottom 0.200, back-top 0.200
+PASS outer box 82.0 +/- 0.05 mm (bosses and magnets inside) | bbox min [0.0, 0.0, 0.0] max [82.0, 82.0, 82.0]
+PASS no pocket or slot breaks through an outer face | every face within seam allowance (right face seams 62.6 / 91.5 mm2)
+PASS mobility: each panel can move only straight outward (mitres + shear-key cheeks block the rest) | free moves: left -x, right +x, front -y, back +y, bottom -z, top +z
+PASS assembly path: each panel (with its magnets) comes off straight outward with the other five in place, 80 poses each | left: 0 collisions; right: 0 collisions; front: 0 collisions; back: 0 collisions; bottom: 0 collisions; top: 0 collisions
+PASS magnets: 24 = 12 coaxial pairs, each panel pulled inward on 2 opposite edges, >= 10 N per panel | centre spacing along axis [4.2] mm, off-axis 0.0 mm; face gap 1.20 mm -> 5.7 N per pair, 11.4 N per panel; pulled by: left<-top+bottom, right<-top+bottom, front<-left+right, back<-left+right, bottom<-front+back, top<-front+back
+PASS magnet pockets and slots: lateral clearance >= 0.20 mm per side (magnet lifted off its seat) | smallest 0.200 mm, largest 0.200 mm over 24 magnets
+PASS printability: no downward face flatter than 60 deg (bridges <= 5 mm allowed), nothing under 0.8 mm, gaps >= 0.20 mm | left: overhang 0 mm2 in 0 regions, bridges 0, thin 0; right: overhang 0 mm2 in 0 regions, bridges 0, thin 0; front: overhang 0 mm2 in 0 regions, bridges 0, thin 0; back: overhang 0 mm2 in 0 regions, bridges 0, thin 0; bottom: overhang 0 mm2 in 0 regions, bridges 0, thin 0; top: overhang 0 mm2 in 0 regions, bridges 0, thin 0; smallest gap left-front 0.2 mm
+PASS printability check FAILS the old T-key design (as James found on the printer) | left: overhang 1088.441 mm2 in 15 regions, bridges 0, thin 47; right: overhang 1088.441 mm2 in 15 regions, bridges 0, thin 50; front: overhang 246.424 mm2 in 13 regions, bridges 0, thin 60; back: overhang 557.506 mm2 in 4 regions, bridges 0, thin 17; bottom: overhang 557.506 mm2 in 4 regions, bridges 0, thin 17; top: overhang 557.506 mm2 in 4 regions, bridges 0, thin 16; clearance failures 12, e.g. left-front 0.0 mm, left-back 0.03 mm, left-bottom 0.03 mm
+PASS marker tiles match the folded original (sym diff ~0) and sit inside their panel | A->left: tiles 1189.0 mm3, sym diff 0.0000, outside panel 0.0000; E->right: tiles 1408.6 mm3, sym diff 0.0000, outside panel 0.0000; B->bottom: tiles 1470.5 mm3, sym diff 0.0000, outside panel 0.0000; C->back: tiles 1375.0 mm3, sym diff 0.0000, outside panel 0.0000; F->top: tiles 1436.7 mm3, sym diff 0.0000, outside panel 0.0000; D->front: tiles 1375.0 mm3, sym diff 0.0000, outside panel 0.0000
 PASS tripod thread region identical to original (sym diff < 0.01 mm3); pitch and diameters within 0.05 mm | sym diff 0.0000 mm3 (region volume 5825.7 mm3); new pitch 1.2695 (orig 1.2695), minor 5.194 (orig 5.194), major 6.936 (orig 6.936)
-PASS joint fit coupons watertight, zero overlap, gap equals clearance | 0.10: watertight True, overlap 0.0000 mm3, gap 0.100 mm; 0.15: watertight True, overlap 0.0000 mm3, gap 0.150 mm; 0.20: watertight True, overlap 0.0000 mm3, gap 0.200 mm; 0.25: watertight True, overlap 0.0000 mm3, gap 0.250 mm
-PASS front-key coupons: push in + 8 mm slide clear, wedge presses only near the seat | wedge 0.04: watertight True, collisions without wedge 0 of 46 poses, press starts 1.75 mm above seat, 0.0544 mm3 at seat; wedge 0.08: watertight True, collisions without wedge 0 of 46 poses, press starts 2.75 mm above seat, 0.1798 mm3 at seat; wedge 0.12: watertight True, collisions without wedge 0 of 46 poses, 
-SUMMARY 21 of 21 checks passed
+PASS fit coupons: closed, zero overlap, mitre gap, magnet clearance as labelled, printable | 0.20: closed True, overlap 0.0000 mm3, mitre gap 0.200, pocket 0.200, slot 0.200, overhang 0 mm2, thin 0; 0.25: closed True, overlap -0.0000 mm3, mitre gap 0.200, pocket 0.250, slot 0.250, overhang 0 mm2, thin 0; 0.30: closed True, overlap 0.0000 mm3, mitre gap 0.200, pocket 0.300, slot 0.300, overhang 0 mm2, thin 0
+SUMMARY 19 of 19 checks passed

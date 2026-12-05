@@ -74,11 +74,14 @@ def section(path, panels, z, zooms, title):
     fig.suptitle(title, fontsize=13); plt.tight_layout(); plt.savefig(path, dpi=110); plt.close(fig)
 
 
+MAGNET = (0.55, 0.55, 0.62)
+
 if __name__ == '__main__':
     os.makedirs('pictures', exist_ok=True)
     builder, panels, whites, blacks = build_all()
     S = 82.0; dark = (0.12, 0.12, 0.12)
     simp = {f: whites[f] for f in FACES}
+    mags = {f: mf.Manifold.batch_boolean([m['solid'] for m in builder.magnets if m['panel'] == f], mf.OpType.Add) for f in FACES}
     scene('pictures/1_assembled.png', [(simp[f], TINT[f]) for f in FACES] + [(blacks[f], dark) for f in FACES],
           [(-5, 87)] * 3, title='Assembled: six separate panels (tinted per panel)')
     scene('pictures/1b_assembled_back.png', [(simp[f], TINT[f]) for f in FACES] + [(blacks[f], dark) for f in FACES],
@@ -86,20 +89,27 @@ if __name__ == '__main__':
     off = 32
     ex = []
     for f in FACES:
-        d = np.array(OUT[f]) * off
-        ex += [(simp[f].translate(d.tolist()), TINT[f]), (blacks[f].translate(d.tolist()), dark)]
+        d = (np.array(OUT[f]) * off).tolist()
+        ex += [(simp[f].translate(d), TINT[f]), (blacks[f].translate(d), dark), (mags[f].translate(d), MAGNET)]
     scene('pictures/2_exploded.png', ex, [(-40, 122)] * 3, elev=20, azim=-62,
-          title='Exploded: order 1 bottom (purple) 2 back (green) 3 top (yellow) 4 front key (red)')
-    # inside view: remove front and top to show rails
-    scene('pictures/3_inside_rails.png', [(simp[f], TINT[f]) for f in ('left', 'right', 'back', 'bottom')] + [(blacks[f], dark) for f in ('left', 'right', 'back', 'bottom')],
-          [(-5, 87)] * 3, elev=52, azim=-90, title='Inside, front and top removed: rails and T-keys along the edges')
-    section('pictures/4_joint_section.png', panels, 36.0,
-            [(-1, 14, 68, 83, 'Left/back corner: sliding T-key'), (-1, 14, -1, 14, 'Left/front corner: front key segment under the lip')],
-            'Cross-section through the joints (each colour is a separate panel)')
-    # top-front corner close-up (top seam sits 3 mm in from the front edge)
-    corner = mf.Manifold.cube([30, 30, 30]).translate([-1, -1, 53])
-    scene('pictures/5_top_front_corner.png', [((panels[f] ^ corner), TINT[f]) for f in FACES],
-          [(-1, 29), (-1, 29), (53, 83)], elev=30, azim=-55, title='Top-front corner: front panel owns the top edge strip (3 mm)')
+          title='Exploded: every panel comes straight off outward (magnets grey)')
+    inside = ('left', 'right', 'back', 'bottom')
+    scene('pictures/3_inside.png', [(simp[f], TINT[f]) for f in inside] + [(blacks[f], dark) for f in inside] + [(mags[f], MAGNET) for f in inside],
+          [(-5, 87)] * 3, elev=52, azim=-90, title='Inside, front and top removed: a magnet ring or block at the middle of each edge')
+    section('pictures/4_joint_section.png', panels, 41.0,
+            [(-1, 14, -1, 14, 'Left/front edge: block on left, ring on front'), (68, 83, -1, 14, 'Right/front edge')],
+            'Cross-section through the middle of the edges at z = 41 mm (each colour is a separate panel)')
+    # close-up of one joint: bottom (ring, pulled inward) and front (block with the slot magnet), cut away
+    box = mf.Manifold.cube([20, 18, 16]).translate([31, -1, -1])
+    near = [((panels[f] ^ box), TINT[f]) for f in ('bottom', 'front')] + [((m['solid'] ^ box), MAGNET) for m in builder.magnets
+                                                                          if m['edge'] == ('bottom', 'front')]
+    scene('pictures/5_joint_closeup.png', near, [(31, 51), (-1, 17), (-1, 15)], elev=40, azim=65, size=(8, 7),
+          title='One edge joint: ring + pocket magnet on the bottom (purple),\nblock with slot magnet and two cheeks on the front (red)')
+    cut = mf.Manifold.cube([10, 18, 16]).translate([31, -1, -1])
+    near2 = [((panels[f] ^ cut), TINT[f]) for f in ('bottom', 'front')] + [((m['solid'] ^ cut), MAGNET) for m in builder.magnets
+                                                                          if m['edge'] == ('bottom', 'front')]
+    scene('pictures/5b_joint_cutaway.png', near2, [(31, 41), (-1, 17), (-1, 15)], elev=12, azim=15, size=(8, 7),
+          title='Same joint cut through the magnets: 1.2 mm between them,\n0.9 mm wall in front of the slot magnet, mitre gap 0.2 mm')
     # print plate
     fig, ax = plt.subplots(figsize=(8, 8))
     order = ['left', 'bottom', 'back', 'top', 'right', 'front']
@@ -116,4 +126,12 @@ if __name__ == '__main__':
     ax.text(117, 45, 'wipe\ntower', ha='center', fontsize=8)
     ax.set_xlim(-5, 261); ax.set_ylim(-5, 261); ax.set_aspect('equal'); ax.set_title('Bambu X1C plate (256 x 256 mm), outer faces down, seen from above')
     plt.tight_layout(); plt.savefig('pictures/6_print_plate.png', dpi=100); plt.close(fig)
+    # the plate as a 3D render, to show nothing hangs over
+    plate = []
+    for i, f in enumerate(order):
+        x, y = (i % 3) * 88.0, (i // 3) * 88.0
+        m = panels[f].transform(print_pose(f)); b = np.array(m.bounding_box())
+        plate.append((m.translate([x - b[0], y - b[1], -b[2]]), TINT[f]))
+    scene('pictures/6b_print_plate_3d.png', plate, [(-5, 260), (-5, 180), (0, 20)], elev=38, azim=-75, size=(10, 7),
+          title='As printed: every joint feature rises straight up from the inner face')
     print(sorted(os.listdir('pictures')))

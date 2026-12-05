@@ -1,4 +1,4 @@
-"""Modular 82 mm marker cube: six separate rigid panels that lock together with 45-degree T-keys.
+"""OLD DESIGN (kept for comparison only; it failed on the printer): six panels that lock together with 45-degree T-keys.
 
 Every joint surface lies on one of the two 45-degree diagonals of its corner, so each panel prints
 outer face down with no support and no overhang steeper than 45 degrees.
@@ -36,50 +36,9 @@ PARAMETERS = dict(
     boss_copy_radius=11.85,     # 1/4"-20 tripod thread boss copied unchanged from the original model
 )
 ROOT2 = math.sqrt(2.0)
-FACES = {'left': (0, -1), 'right': (0, 1), 'front': (1, -1), 'back': (1, 1), 'bottom': (2, -1), 'top': (2, 1)}
-# original net face -> assembly role, and face-local (a, b, depth) -> assembly affine rows (S = cube size)
-ORIGINAL_FACE_ROLE = {'A': 'left', 'E': 'right', 'B': 'bottom', 'C': 'back', 'F': 'top', 'D': 'front'}
-ORIGINAL_FACE_CENTRES = {'A': (41.1, 41.1), 'B': (122.312, 41.1), 'C': (41.1, 122.312),
-                         'D': (125.1, 125.312), 'E': (206.312, 125.312), 'F': (206.312, 44.1)}
-ORIGINAL_BOSS_CENTRE = (41.014, 41.136)   # original 1/4"-20 tripod thread boss, net coordinates
-
-
-def face_local_to_assembly(original_face, S):
-    rows = {'A': ([0, 0, 1], [0, 1, 0], [-1, 0, 0], [0, 0, S]),
-            'B': ([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]),
-            'C': ([0, 1, 0], [0, 0, -1], [-1, 0, 0], [0, S, S]),
-            'E': ([0, 0, -1], [1, 0, 0], [0, -1, 0], [S, 0, S]),
-            'D': ([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, 0, S]),
-            'F': ([0, 1, 0], [1, 0, 0], [0, 0, -1], [0, 0, S])}[original_face]
-    M = np.zeros((3, 4)); M[:, :3] = np.array(rows[:3], float); M[:, 3] = rows[3]
-    return M
-
-
-def invert_affine(M):
-    R = M[:, :3]; Ri = R.T
-    out = np.zeros((3, 4)); out[:, :3] = Ri; out[:, 3] = -Ri @ M[:, 3]; return out
-
-
-def to_manifold(mesh):
-    return mf.Manifold(mf.Mesh(vert_properties=np.asarray(mesh.vertices, np.float32),
-                               tri_verts=np.asarray(mesh.faces, np.uint32)))
-
-
-def to_trimesh(manifold):
-    m = manifold.to_mesh()
-    return trimesh.Trimesh(np.asarray(m.vert_properties)[:, :3], np.asarray(m.tri_verts), process=False)
-
-
-def load_original(path='original/unz/3D/3dmodel.model'):
-    ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
-    tree = etree.parse(path); bodies = {}
-    for obj in tree.findall('.//m:object', ns):
-        mesh = obj.find('m:mesh', ns)
-        if mesh is None: continue
-        v = np.array([[float(x.get(a)) for a in 'xyz'] for x in mesh.find('m:vertices', ns)])
-        f = np.array([[int(x.get(a)) for a in ('v1', 'v2', 'v3')] for x in mesh.find('m:triangles', ns)])
-        bodies[obj.get('id')] = trimesh.Trimesh(v, f, process=True)
-    return bodies['1'], bodies['2']   # white, black
+# helpers shared with the current model (one home: ../modular_cube.py)
+from modular_cube import (FACES, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES, ORIGINAL_BOSS_CENTRE, face_local_to_assembly,
+                          invert_affine, to_manifold, to_trimesh, load_original, print_pose, add_original_details)
 
 
 class CubeBuilder:
@@ -292,32 +251,9 @@ class CubeBuilder:
         tri =mf.CrossSection([np.array([[-1, -1], [nd, -1], [nd, 0], [0, nd], [-1, nd]], float)])  # (y, z) with y+z <= nd
         notch = tri.extrude(w).transform(np.array([[0, 0, 1, S / 2 - w / 2], [1, 0, 0, 0], [0, 1, 0, 0]], float))
         panels['front'] = panels['front'] - notch
-        black = {f: mf.Manifold() for f in FACES}
-        if original_white is not None:
-            # the original 1/4"-20 tripod thread and its boss, copied unchanged from original face A
-            bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; r = P['boss_copy_radius']
-            cyl = mf.Manifold.cylinder(14.02, r, r, 256).translate([bx, by, -0.01])
-            local = (to_manifold(original_white) ^ cyl).translate([-(cx - 41.0), -(cy - 41.0), 0])
-            M = face_local_to_assembly('A', S)
-            hole = mf.Manifold.cylinder(self.t + 0.02, r - 0.05, r - 0.05, 256).translate([bx - (cx - 41.0), by - (cy - 41.0), -0.01])
-            panels['left'] = (panels['left'] - hole.transform(M)) + local.transform(M)
-            self.boss_axis = M[:, :3] @ np.array([bx - (cx - 41.0), by - (cy - 41.0), 0]) + M[:, 3]
-        if original_black is not None:
-            parts = original_black.split(only_watertight=False)
-            for part in parts:
-                ctr = part.bounds.mean(0)[:2]
-                face = min(ORIGINAL_FACE_CENTRES, key=lambda k: np.hypot(*(ctr - np.array(ORIGINAL_FACE_CENTRES[k]))))
-                cx, cy = ORIGINAL_FACE_CENTRES[face]
-                piece = to_manifold(part).translate([-(cx - 41.0), -(cy - 41.0), 0]).transform(face_local_to_assembly(face, S))
-                black[ORIGINAL_FACE_ROLE[face]] += piece
+        black, self.boss_axis = add_original_details(panels, S, self.t, P['boss_copy_radius'], original_white, original_black)
         whites = {f: panels[f] - black[f] for f in FACES}
         return panels, whites, black
-
-
-def print_pose(face):
-    """Assembly -> print plate coordinates (outer face on the bed), same orientation as the original net."""
-    original = {v: k for k, v in ORIGINAL_FACE_ROLE.items()}[face]
-    return invert_affine(face_local_to_assembly(original, PARAMETERS['cube_size']))
 
 
 if __name__ == '__main__':

@@ -5,7 +5,8 @@ footprint), splits every extrusion by the '; FEATURE:' block it is in, and repor
 blocks (number of '; FEATURE:' blocks of that type that extrude inside the object) and extruded path length in mm.
 Optionally plots where the overhang and bridge extrusions are.
 
-usage: gcode_features.py <plate.gcode | sliced.gcode.3mf> <input.3mf> [--png out.png] [--json out.json]
+usage: gcode_features.py <plate.gcode | sliced.gcode.3mf> <input.3mf> [--png out.png] [--json out.json] [--joints-only]
+  --joints-only: the picture shows only extrusion above the panel's inner face (the joint features)
 """
 import sys, re, json, zipfile, io
 from collections import defaultdict
@@ -81,6 +82,7 @@ def main():
     args = sys.argv[1:]
     png = args[args.index('--png') + 1] if '--png' in args else None
     js = args[args.index('--json') + 1] if '--json' in args else None
+    joints_only = '--joints-only' in args
     gpath, mpath = args[0], args[1]
     text = read_gcode(gpath)
     fp = object_footprints(mpath)
@@ -114,12 +116,14 @@ def main():
             ax.text(x0 + 1, y1 + 1, name, fontsize=7, color='0.3')
         colours = {'Overhang wall': 'red', 'Bridge': 'blue', 'Floating vertical shell': 'orange'}
         for f in WATCH:
-            p = points[f]
+            p = [q for q in points[f] if not joints_only or q[3] > ABOVE + 0.01]
+            key = f + ' above' if joints_only else f
             if p:
                 a = np.array([[q[1], q[2]] for q in p])
-                ax.scatter(a[:, 0], a[:, 1], s=3, c=colours[f], label=f'{f}: {tot[f]["blocks"]} blocks, {tot[f]["mm"]} mm')
+                ax.scatter(a[:, 0], a[:, 1], s=3, c=colours[f], label=f'{key}: {tot[key]["blocks"]} blocks, {tot[key]["mm"]} mm')
         ax.set_aspect('equal'); ax.legend(loc='lower right', fontsize=8)
-        ax.set_title(f'Where the slicer prints overhang, bridge and floating shell (top view of the plate)\n{gpath.split("/")[-1]}: {result["time"]}, {result["grams"]} g')
+        what = 'joint features only (above the inner face)' if joints_only else 'top view of the plate'
+        ax.set_title(f'Where the slicer prints overhang, bridge and floating shell ({what})\n{gpath.split("/")[-1]}: {result["time"]}, {result["grams"]} g')
         ax.set_xlabel('plate x (mm)'); ax.set_ylabel('plate y (mm)')
         fig.tight_layout(); fig.savefig(png, dpi=130)
         print('wrote', png)
