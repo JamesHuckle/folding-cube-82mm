@@ -5,7 +5,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from modular_cube import FACES, CLIP_PRINT, CubeBuilder, load_original, print_pose
-from make_outputs import build_all, clip_plate_positions, panel_plate_placements
+from make_outputs import PLATE_LAYOUT, build_all, clip_plate_positions, panel_plate_placements
 
 TINT = {'left': (0.90, 0.62, 0.30), 'right': (0.35, 0.60, 0.90), 'front': (0.92, 0.38, 0.38),
         'back': (0.40, 0.78, 0.45), 'bottom': (0.66, 0.50, 0.90), 'top': (0.95, 0.82, 0.30)}
@@ -110,6 +110,51 @@ def assembly_picture(path, builder, panels, whites, blacks):
     plt.tight_layout(rect=[0, 0, 1, 0.97]); plt.savefig(path, dpi=100); plt.close(fig)
 
 
+def filled_outline(ax, cross_section, colour, mirror_about_x=None, **style):
+    """Fill a projected outline with its holes left open (the marker cells inside a black tile stay white)."""
+    from matplotlib.path import Path
+    from matplotlib.patches import PathPatch
+    vertices, codes = [], []
+    for contour in cross_section.to_polygons():
+        p = np.asarray(contour, dtype=float)
+        if mirror_about_x is not None: p[:, 0] = 2 * mirror_about_x - p[:, 0]
+        vertices += list(p) + [p[0]]; codes += [Path.MOVETO] + [Path.LINETO] * (len(p) - 1) + [Path.CLOSEPOLY]
+    ax.add_patch(PathPatch(Path(vertices, codes), facecolor=colour, **style))
+
+
+def draw_plate(ax, builder, panels, blacks, placements, turned_over):
+    """The X1C plate: each panel white with its real marker tiles in black and its colour as a thick border, named in its
+    colour above it. turned_over flips each panel left to right about its own middle (the marker face as held in the hand)."""
+    for f, (P, d) in placements.items():
+        m = panels[f].transform(P).translate(d); b = np.array(m.bounding_box())
+        middle = (b[0] + b[3]) / 2 if turned_over else None
+        filled_outline(ax, m.project(), 'white', middle, edgecolor=TINT[f], lw=5)
+        filled_outline(ax, blacks[f].transform(P).translate(d).project(), 'k', middle, lw=0)
+        back_row = PLATE_LAYOUT[f][1] == 1      # names above the back row, below the front row: never over a panel
+        ax.text((b[0] + b[3]) / 2, b[4] + 0.8 if back_row else b[1] - 0.8, f.upper(), ha='center',
+                va='bottom' if back_row else 'top', fontsize=13, weight='bold', color=TINT[f])
+    clip = builder.clip_local().transform(CLIP_PRINT); cb = np.array(clip.bounding_box())
+    for x, y in clip_plate_positions(len(builder.clips) + builder.P['clip_spares']):
+        filled_outline(ax, clip.translate([x - cb[0], y - cb[1], -cb[2]]).project(), CLIP, edgecolor='k', lw=0.3)
+    ax.text(200, 52, '4 clips + 2 spares', ha='center', fontsize=10)
+    ax.add_patch(plt.Rectangle((0, 0), 256, 256, fill=False, ec='gray')); ax.add_patch(plt.Rectangle((100, 25), 35, 40, fill=True, color='0.8'))
+    ax.text(117, 45, 'wipe\ntower', ha='center', fontsize=9)
+    ax.set_xlim(-5, 261); ax.set_ylim(-5, 261); ax.set_aspect('equal')
+    ax.set_title('Turned over: the marker face as you hold each panel' if turned_over else
+                 'On the bed, seen from above (markers face the bed)', fontsize=15)
+
+
+def plate_picture(builder, panels, blacks, path='pictures/6_print_plate.png'):
+    # print plate, twice: as it lies on the bed seen from above, and each panel turned over in your hand, so the panels
+    # can be told apart by their markers once they are off the plate
+    fig, axes = plt.subplots(1, 2, figsize=(18, 9.6))
+    placements = panel_plate_placements(panels)
+    for ax, turned_over in zip(axes, (False, True)):
+        draw_plate(ax, builder, panels, blacks, placements, turned_over)
+    ax.text(0, -18, 'Turned over = flipped left to right about its own middle, in the same place on the plate.', fontsize=10)
+    plt.tight_layout(); plt.savefig(path, dpi=100); plt.close(fig)
+
+
 def section(path, panels, z, zooms, title, extra=()):
     fig, axs = plt.subplots(1, 1 + len(zooms), figsize=(6 * (1 + len(zooms)), 6.4))
     for k, ax in enumerate(axs):
@@ -169,25 +214,7 @@ if __name__ == '__main__':
     scene('pictures/5b_clip_closeup.png', [((panels['left'] ^ cut), TINT['left']), ((panels['front'] ^ cut), TINT['front']), (clip['solid'], CLIP)],
           [(-1, 17), (-1, 17), (14, 68)], elev=30, azim=40, size=(8, 9),
           title='Clip (dark grey) in its slot on the front panel (red); its two barbs sit\n0.2 mm behind the 45-degree ridge on the left panel (orange)')
-    # print plate
-    fig, ax = plt.subplots(figsize=(8, 8))
-    placements = panel_plate_placements(panels)
-    for f, (P, d) in placements.items():
-        m = panels[f].transform(P).translate(d)
-        for poly in m.project().to_polygons():
-            p = np.asarray(poly); ax.fill(p[:, 0], p[:, 1], color=TINT[f], ec='k', lw=0.3)
-        for poly in blacks[f].transform(P).translate(d).project().to_polygons():
-            p = np.asarray(poly); ax.fill(p[:, 0], p[:, 1], color='k', lw=0)
-        b = np.array(m.bounding_box()); ax.text((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, f, ha='center', va='center', fontsize=10, color='crimson', weight='bold')
-    clip = builder.clip_local().transform(CLIP_PRINT); cb = np.array(clip.bounding_box())
-    for k, (x, y) in enumerate(clip_plate_positions(len(builder.clips) + builder.P['clip_spares'])):
-        for poly in clip.translate([x - cb[0], y - cb[1], -cb[2]]).project().to_polygons():
-            p = np.asarray(poly); ax.fill(p[:, 0], p[:, 1], color=CLIP, ec='k', lw=0.3)
-    ax.text(200, 52, '4 clips + 2 spares', ha='center', fontsize=9)
-    ax.add_patch(plt.Rectangle((0, 0), 256, 256, fill=False, ec='gray')); ax.add_patch(plt.Rectangle((100, 25), 35, 40, fill=True, color='0.8'))
-    ax.text(117, 45, 'wipe\ntower', ha='center', fontsize=8)
-    ax.set_xlim(-5, 261); ax.set_ylim(-5, 261); ax.set_aspect('equal'); ax.set_title('Bambu X1C plate (256 x 256 mm), outer faces down, seen from above')
-    plt.tight_layout(); plt.savefig('pictures/6_print_plate.png', dpi=100); plt.close(fig)
+    plate_picture(builder, panels, blacks)
     # the plate as a 3D render, to show nothing hangs over
     plate = []
     for f, (P, d) in placements.items():

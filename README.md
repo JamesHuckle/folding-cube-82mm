@@ -138,7 +138,10 @@ Two changes made the supports land where they should (James, 5 Dec 2026):
    lying flat in the front strip, so their layers run along the bending arms.
 
 ![Coupons as printed](pictures/9_coupon_plate.png)
-![Print plate: six panels, outer faces down, clips in the front strip](pictures/6_print_plate.png)
+**Which panel is which:** once the panels are off the plate, turn each one over and match its markers to the right half of
+this picture (the left half is how they lie on the bed, seen from above).
+
+![Print plate with every panel's real markers: left, on the bed seen from above; right, each panel turned over, as you hold it](pictures/6_print_plate.png)
 ![As printed: every joint feature rises straight up](pictures/6b_print_plate_3d.png)
 
 ## Why it changed from the T-key version
