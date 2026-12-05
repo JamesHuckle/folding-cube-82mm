@@ -243,6 +243,7 @@ def sections(Q, fins_plain, fins_clip):
             'fins per clipped edge, root': (h, fins_clip * fin_root[0], fins_clip * fin_root[1]),
             'fins per clipped edge, above gusset': (h, fins_clip * fin_top[0], fins_clip * fin_top[1]),
             'loop post (each of 2), root': (Q['loop_wall'], *post_root),
+            'loop bridge (beam over the fin)': (Q['loop_wall'], Q['loop_depth'] * Q['loop_wall'], Q['loop_depth'] * Q['loop_wall'] ** 2 / 6),
             'clip arm (bending, 1 of 2 per clip)': (Q['clip_arm_thickness'], *arm),
             'clip stem': (Q['clip_stem_width'], Q['clip_stem_width'] * Q['clip_thickness'], Q['clip_thickness'] * Q['clip_stem_width'] ** 2 / 6),
             'ridge (per mm of length)': (Q['ridge_height'], Q['ridge_top_width'] + 2 * Q['ridge_height'], None)}
