@@ -5,7 +5,7 @@ from shapely.geometry import Point
 from modular_cube import (CubeBuilder, PARAMETERS, FACES, ORDER, EDGES, CLIP_EDGES, CLIP_PRINT, load_original, to_manifold, to_trimesh,
                           print_pose, outward, face_local_to_assembly, invert_affine, ORIGINAL_FACE_ROLE, ORIGINAL_FACE_CENTRES,
                           ORIGINAL_BOSS_CENTRE)
-from printability import overhang_report, thin_report, clearance_report, bridge_rule_test_parts, MIN_CLEARANCE, MIN_ANCHOR, MAX_BRIDGE
+from printability import overhang_report, thin_report, clearance_report, bridge_rule_test_parts, printed_underside, MIN_CLEARANCE, MIN_ANCHOR, MAX_BRIDGE
 
 overrides = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
 white_orig, black_orig = load_original()
@@ -252,7 +252,7 @@ report('tripod thread region identical to original (sym diff < 0.01 mm3); pitch 
 # 12. fit coupons: pair 1 is the clipped edge (same insertion sweep as the cube); pairs 2-3 are fin + loop with a wider gap
 #     above the fin (0.30 / 0.40 mm, in case the bridge sags). Closed, zero overlap, gaps, printable, measured fin-to-bridge gap.
 from coupons import coupon, RECEIVER_PRINT, CARRIER_PRINT, FIN_BRIDGE_GAPS
-rows, cok = [], True
+rows, cok, printed_gaps = [], True, []
 for i, gap in enumerate(FIN_BRIDGE_GAPS):
     rc, cc_, clp, cbarbs, cb = coupon(overrides, i)
     parts_ = [rc, cc_] + ([clp] if clp is not None else [])
@@ -264,14 +264,22 @@ for i, gap in enumerate(FIN_BRIDGE_GAPS):
     fin_gap = free_travel(cc_ + (clp if clp is not None else mf.Manifold()), rc, np.array([1.0, 0, 0]))
     body = cc_ + (clp - union(cbarbs) if clp is not None else mf.Manifold())
     body_hits, barb_hits, bend = sweep(body, cbarbs, [np.array([1.0, 0, 0])] * len(cbarbs), rc, np.array([0, -1.0, 0]), 15.0)
-    ok = closed and overlap < 1e-6 and min(gaps) >= MIN_CLEARANCE - 1e-3 and all(o['ok'] and t['ok'] for _, o, t in pr) and not body_hits \
+    # the loop bridge lies in the receiver's print height (u), so its underside snaps to a 0.2 mm layer; the fin's top is
+    # a sideways size on the carrier and prints as drawn
+    Li = cb.joint_layout(); printed_gap = printed_underside(Li['window_u1']) - Li['fin_u1']; printed_gaps.append(round(printed_gap, 3))
+    ok = abs(printed_gap - gap) < 1e-3 and closed and overlap < 1e-6 and min(gaps) >= MIN_CLEARANCE - 1e-3 and all(o['ok'] and t['ok'] for _, o, t in pr) and not body_hits \
         and abs(fin_gap - gap) < 0.01 and (clp is None or (barb_hits and bend is not None and bend <= L['barb_deflection'] + 0.05))
     cok &= ok
-    rows.append(f"pair {i + 1} ({i + 1} dimple{'s' * (i > 0)}): fin-to-bridge gap measured {fin_gap:.2f} mm (designed {gap:.2f}), closed {closed}, "
+    rows.append(f"pair {i + 1} ({i + 1} dimple{'s' * (i > 0)}): fin-to-bridge gap measured {fin_gap:.2f} mm (designed {gap:.2f}), "
+                f"as printed on 0.2 mm layers {printed_gap:.2f} mm (bridge underside {Li['window_u1']:.2f} -> {printed_underside(Li['window_u1']):.2f} mm), closed {closed}, "
                 f"overlap {overlap:.4f} mm3, smallest gap {min(gaps):.3f} mm, "
                 + ', '.join(f"{n}: overhang {o['flagged_area_mm2']} mm2, bridges {[x['span_mm'] for x in o['bridges']]}, thin {t['count']}" for n, o, t in pr)
                 + f", body collisions {len(body_hits)}" + (f", barbs pass after bending {bend:.2f} mm" if clp is not None else ''))
-report('fit coupons: 3 pairs (fin-to-bridge gap 0.20 / 0.30 / 0.40 mm), closed, zero overlap, gaps >= 0.20 mm, printable, carrier slides on', cok,
+cube_gap = printed_underside(L['window_u1']) - L['fin_u1']
+cok &= len(set(printed_gaps)) == len(printed_gaps) and abs(cube_gap - P['fin_bridge_gap']) < 1e-3
+rows.append(f"cube loops print the same gap as designed: {cube_gap:.2f} mm; the 3 pairs print 3 different gaps: {printed_gaps}")
+report('fit coupons: 3 pairs, fin-to-bridge gap 0.20 / 0.40 / 0.60 mm as printed on 0.2 mm layers (3 different), closed, zero overlap, '
+       'gaps >= 0.20 mm, printable, carrier slides on', cok,
        '; '.join(rows))
 
 print('SUMMARY', sum(results), 'of', len(results), 'checks passed')

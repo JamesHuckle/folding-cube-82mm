@@ -2,8 +2,9 @@
 
 Pair 1 (42 mm, one dimple): a clipped edge exactly as on the cube: receiver piece (earlier panel) with a fin loop and
 the 45-degree ridge, carrier piece (later panel) with a fin and the slotted clip holder, plus two clips (one spare).
-Pairs 2 and 3 (10 mm, two and three dimples): one fin and loop only, with 0.30 and 0.40 mm between the fin's top and
-the loop bridge (pair 1 has the cube's 0.20 mm), in case bridge sag closes the 0.20 mm gap.
+Pairs 2 and 3 (10 mm, two and three dimples): one fin and loop only, with 0.40 and 0.60 mm between the fin's top and
+the loop bridge (pair 1 has the cube's 0.20 mm), in case bridge sag closes the 0.20 mm gap. The gaps are whole 0.2 mm
+layers: the bridge sits in the receiver's print height, so 0.30 mm would print exactly like 0.40 mm.
 Pieces print outer face down like the real panels; the clips print lying flat. Push a clip's stem into the carrier's
 slot, then press the carrier onto the receiver's edge: the fin enters the loop and the clip snaps behind the ridge.
 Pull the carrier straight off to undo it.
@@ -15,7 +16,7 @@ EDGE_FRAME = np.eye(4)[:3]                                                    # 
 RECEIVER_PRINT = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]], float)  # receiver prints with u up
 CARRIER_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)   # carrier prints with v up
 WIDTH, CLIP_AT = 11.5, 17.0
-FIN_BRIDGE_GAPS = [0.20, 0.30, 0.40]          # pair index 0, 1, 2 = 1, 2, 3 dimples
+FIN_BRIDGE_GAPS = [0.20, 0.40, 0.60]          # whole 0.2 mm layers (0.30 would print as 0.40); pair 1, 2, 3 = 1, 2, 3 dimples
 LENGTHS, FIN_AT = [42.0, 10.0, 10.0], [37.0, 5.5, 5.5]
 
 

@@ -13,6 +13,7 @@ Three rules, each a deterministic geometry test:
 
 Use: from printability import overhang_report, thin_report, clearance_report.
 """
+import math
 import numpy as np, manifold3d as mf, trimesh
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point
 from shapely.ops import unary_union
@@ -133,6 +134,12 @@ def thin_report(part, exclude_xy=None, min_feature=MIN_FEATURE, corner_allowance
                 hits.append(dict(z=round(float(z - z0), 2), area_mm2=round(g.area, 3), at_xy=np.round(np.array(g.centroid.coords[0]), 1).tolist(),
                                  width_mm=round(2 * g.area / max(g.length, 1e-9), 2)))
     return dict(ok=not hits, hits=hits[:20], count=len(hits))
+
+
+def printed_underside(height, layer=LAYER):
+    """Where a downward face at `height` above the bed really prints: the slicer fills a layer only when its
+    mid-height is inside the part, so the underside moves up to the next layer boundary b with b + layer / 2 > height."""
+    return round(max(0, math.floor((height - layer / 2) / layer + 1e-9) + 1) * layer, 4)
 
 
 def clearance_report(pairs, search=1.0):

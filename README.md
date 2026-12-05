@@ -19,7 +19,7 @@ slivers under 0.8 mm, and gaps of 0.00-0.15 mm. The new design passes the same c
 
 | Sliced on the Bambu X1C (same project settings, supports off) | Old T-key cube | New all-printed cube |
 |---|---|---|
-| Print time (whole plate) | 3 h 25 min | **3 h 8 min** (3 h 7 min 47 s, panels and 6 clips) |
+| Print time (whole plate) | 3 h 25 min | **3 h 8 min** (3 h 7 min 46 s, panels and 6 clips) |
 | Filament (black + white) | 113.5 g | **103.5 g** (11.8 + 91.7) |
 | Strict printability check (overhang flatter than 60 deg unless a bridge of 5 mm or less with solid under both ends, under 0.8 mm, gap under 0.20 mm) | FAIL on all 6 panels | **PASS on all 6 panels and the clip** |
 | Bridge on the joint features (above the inner face; feature blocks / path length) | 37 / 7972 mm | 22 / 1513 mm (*) |
@@ -44,7 +44,7 @@ or less. It fails the cantilever and passes all 20 bridges of the cube (each: sp
 | `out/printed_joint_coupon.3mf` | Bambu Studio project: 3 fit-test pairs (print first: 19 min, 4.9 g) |
 | `out/printed_cube_82mm.3mf` | Bambu Studio project: six panels + 4 clips + 2 spare clips on one plate, two colours |
 | `sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf` | The coupons sliced for a Bambu X1C |
-| `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 7 min 47 s, 103.5 g) |
+| `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 7 min 46 s, 103.5 g) |
 | `out/panel_*.stl`, `out/clip.stl` | Each part on its own, in print pose, for other slicers (one colour) |
 | `pictures/*.png` | The pictures in this README |
 | `checks_output.txt` | Result of the 24 checks in `checks.py` |
@@ -56,9 +56,10 @@ or less. It fails the cantilever and passes all 20 bridges of the cube (each: sp
      Push a clip's stem into the carrier's slot (flat bar towards the edge), press the carrier onto the receiver's edge:
      the fin slides into the loop and the clip clicks behind the ridge. Pull the carrier straight off: the clip lets go.
      Repeat it a few times.
-   - Pairs 2 and 3 (2 and 3 dimples): fin and loop only, with 0.30 and 0.40 mm between the fin's top and the loop
-     bridge, in case the bridge sags onto the fin. If pair 1's fin jams in its loop but pair 2 or 3 slides freely,
-     rebuild with that gap: `.venv/bin/python make_outputs.py '{"fin_bridge_gap": 0.30}'`.
+   - Pairs 2 and 3 (2 and 3 dimples): fin and loop only, with 0.40 and 0.60 mm between the fin's top and the loop
+     bridge, in case the bridge sags onto the fin. The steps are whole 0.2 mm layers, because the bridge height snaps
+     to a layer (0.30 mm would print exactly like 0.40 mm). If pair 1's fin jams in its loop but pair 2 or 3 slides
+     freely, rebuild with that gap: `.venv/bin/python make_outputs.py '{"fin_bridge_gap": 0.40}'`.
 2. Print `out/printed_cube_82mm.3mf` (Bambu X1C, PLA, two colours, outer faces down, no supports). The clips print
    lying flat in the front strip, so their layers run along the bending arms.
 
