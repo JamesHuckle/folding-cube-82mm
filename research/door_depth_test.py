@@ -17,5 +17,5 @@ if len(sys.argv) == 1:
 else:
     result = account(sys.argv[1], PROJECT, plate_holes(objs, part_union))
     print(f"support segments {result['total']}, adds up {result['reconciles']}, other {result['other']}")
-    print('door | slot roof z (mm) | support segments under the roof | tree base outside')
-    for name, (inside, base) in result['per_hole'].items(): print(f'{name} | {inside} | {base}')
+    print('door (slot roof z, xy) | support segments under the roof | tree base outside | top support layer z (mm)')
+    for name, (inside, base, top) in result['per_hole'].items(): print(f'{name} | {inside} | {base} | {top}')
