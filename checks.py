@@ -230,7 +230,7 @@ report(f'load paths: no fin, loop post or bridge, ridge, clip holder, clip stem 
 
 # 8d. strength before / after (James, 5 Dec 21:37): per edge, the fins' root area and section modulus must be at least 3x the thin
 #     version's. Section of a rectangle b wide (along the load-free side) and h deep (in the bending direction): area b h, Z = b h^2 / 6.
-BEFORE = dict(fin_thickness=1.6, fin_length=4.0, root_gusset=0.0, loop_wall=1.2, loop_depth=4.0, clip_thickness=3.0,
+BEFORE = dict(fin_thickness=1.6, fin_length=4.0, root_gusset=0.0, loop_wall=1.2, loop_depth=4.0, loop_bridge_depth=1.2, clip_thickness=3.0,
               clip_arm_thickness=1.2, clip_arm_length=12.0, clip_stem_width=3.0, clip_holder_wall=1.2, ridge_height=1.0,
               ridge_top_width=1.0, fins_plain_edge=1, fins_clip_edge=2, clip_root_fillet=0.0)
 def sections(Q, fins_plain, fins_clip):
@@ -243,7 +243,7 @@ def sections(Q, fins_plain, fins_clip):
             'fins per clipped edge, root': (h, fins_clip * fin_root[0], fins_clip * fin_root[1]),
             'fins per clipped edge, above gusset': (h, fins_clip * fin_top[0], fins_clip * fin_top[1]),
             'loop post (each of 2), root': (Q['loop_wall'], *post_root),
-            'loop bridge (beam over the fin)': (Q['loop_wall'], Q['loop_depth'] * Q['loop_wall'], Q['loop_depth'] * Q['loop_wall'] ** 2 / 6),
+            'loop bridge (beam over the fin)': (Q['loop_bridge_depth'], Q['loop_depth'] * Q['loop_bridge_depth'], Q['loop_depth'] * Q['loop_bridge_depth'] ** 2 / 6),
             'clip arm (bending, 1 of 2 per clip)': (Q['clip_arm_thickness'], *arm),
             'clip stem': (Q['clip_stem_width'], Q['clip_stem_width'] * Q['clip_thickness'], Q['clip_thickness'] * Q['clip_stem_width'] ** 2 / 6),
             'ridge (per mm of length)': (Q['ridge_height'], Q['ridge_top_width'] + 2 * Q['ridge_height'], None)}
@@ -256,12 +256,12 @@ for k in after:
     (tb, ab, zb), (ta, aa, za) = before[k], after[k]
     table.append(f"| {k} | {tb:.1f} -> {ta:.1f} | {ab:.1f} -> {aa:.1f} | {aa / ab:.2f}x | " + (f"{zb:.2f} -> {za:.2f} | {za / zb:.2f}x |" if zb else '- | - |'))
 open('checks_strength_table.md', 'w').write('\n'.join(table) + '\n')
-per_edge = [k for k in after if k.startswith('fins per') and 'root' in k]
+per_edge = [k for k in after if k.startswith('fins per') and 'root' in k] + ['loop bridge (beam over the fin)']
 strength_ok = all(after[k][1] / before[k][1] >= 3 and after[k][2] / before[k][2] >= 3 for k in per_edge) \
     and after['fins per clipped edge, above gusset'][2] / before['fins per clipped edge, above gusset'][2] >= 3 \
     and P['clip_arm_length'] >= 14.5 and P['clip_root_fillet'] >= P['clip_arm_thickness'] / 2 and P['ridge_height'] >= 1.5 \
     and P['clip_spares'] == 2 and B.clip_strain() <= P['clip_max_strain']
-report("strength: every edge's fins have >= 3x the root area and section modulus of the thin version (clipped edges also 3x modulus above the gusset); "
+report("strength: every edge's fins and loop bridges have >= 3x the root area and section modulus of the thin version (clipped edges also 3x modulus above the gusset); "
        "clip arm >= 14.5 mm long with fillets >= half its thickness, ridge >= 1.5 mm, 2 spare clips",
        strength_ok, '; '.join(f"{k}: area {after[k][1] / before[k][1]:.2f}x" + (f", modulus {after[k][2] / before[k][2]:.2f}x" if after[k][2] else '') for k in after)
        + f"; clip strain {100 * strain_before:.2f} % -> {100 * B.clip_strain():.2f} %; bridge span {BEFORE['fin_length'] + 0.4:.1f} -> {L['bridge_span']:.1f} mm")

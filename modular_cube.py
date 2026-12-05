@@ -31,7 +31,8 @@ PARAMETERS = dict(
     fin_thickness=3.0, fin_length=4.4, fin_height=6.0,   # fin on the later panel, rising from its inner face
     fin_bridge_gap=0.20,         # gap from the fin's top to the loop bridge (coupon tests 0.20 / 0.40 / 0.60 against bridge sag)
     root_gusset=0.6,             # 45-degree fillet-like chamfer round the root of every fin and loop post (narrows going up)
-    loop_wall=2.0, loop_depth=4.0,                       # posts and bridge of the loop on the earlier panel
+    loop_wall=2.0, loop_depth=5.0,                       # posts of the loop on the earlier panel: 2.0 thick, 5.0 wide along the fin
+    loop_bridge_depth=3.0,       # the bridge over the fin: 3.0 mm deep beam, same 4.8 mm span (James 21:37: nothing snaps off)
     fin_offset=14.0,             # two fins on every plain edge, 14 mm either side of the middle
     clip_edge_fin_offset=30.0,   # on the four clipped edges the two fins sit 30 mm either side of the clip
     clip_thickness=4.0,          # flat clip, printed lying down: the width of each bending arm
@@ -216,7 +217,7 @@ class CubeBuilder(PanelGeometry):
         barb_s0 = holder_half + r + P['clip_arm_length']; barb_s1 = barb_s0 + P['clip_barb_length']
         return dict(fin_u0=fin_u0, fin_u1=fin_u1, fin_half=P['fin_length'] / 2, fin_v1=t + P['fin_height'],
                     window_u1=fin_u1 + P['fin_bridge_gap'], window_half=P['fin_length'] / 2 + c,
-                    loop_u1=fin_u1 + P['fin_bridge_gap'] + P['loop_wall'],
+                    loop_u1=fin_u1 + P['fin_bridge_gap'] + P['loop_bridge_depth'],
                     post_half=P['fin_length'] / 2 + c + P['loop_wall'], loop_v0=loop_v0, loop_v1=loop_v0 + P['loop_depth'],
                     bridge_span=P['fin_length'] + 2 * c,
                     ridge_v0=ridge_v0, ridge_top=t + H, ridge_line=ridge_line, ridge_half=barb_s1 + 0.5,

@@ -162,7 +162,7 @@ if __name__ == '__main__':
     # close-up of one fin joint: bottom (loop) and left (fin), cut through the fin
     box = mf.Manifold.cube([16, 12, 14]).translate([-1, 15, -1])
     scene('pictures/5_joint_closeup.png', [((panels[f] ^ box), TINT[f]) for f in ('bottom', 'left')], [(-1, 15), (15, 27), (-1, 13)],
-          elev=30, azim=55, size=(8, 7), title='Fin joint, cut through the middle: 3.0 mm fin with root gusset\n(left panel, orange) in a 2.0 mm bridged loop (bottom, purple)')
+          elev=30, azim=55, size=(8, 7), title='Fin joint, cut through the middle: 3.0 mm fin with root gusset\n(left panel, orange) in a loop: 2.0 mm posts, 3.0 mm deep bridge (bottom, purple)')
     # close-up of a clip: front (carrier, red) and left (receiver with the ridge, orange)
     cut = mf.Manifold.cube([18, 18, 54]).translate([-1, -1, 14])
     clip = [c for c in builder.clips if c['edge'] == ('left', 'front')][0]

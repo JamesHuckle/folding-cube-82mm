@@ -39,6 +39,7 @@ def coupon(overrides=None, index=0):
     carrier = mf.Manifold.cube([WIDTH, t, length]).trim_by_plane([1 / ROOT2, -1 / ROOT2, 0], h)    # keep u - v >= h*sqrt2
     loop, fin = b.fin_parts(EDGE_FRAME, FIN_AT[index])
     ridge, holder, clip, barbs = b.clip_parts(EDGE_FRAME, CLIP_AT) if index == 0 else ([], [], None, [])
-    receiver = mf.Manifold.batch_boolean([receiver] + loop + ridge, mf.OpType.Add) - dimples(index + 1, 0, t, 1, 9.5, 1.5)
+    dimple_v = 9.5 if index == 0 else 11.0        # pairs 2-3: clear of the 12 mm coupon's loop gusset (which reaches v 9.5)
+    receiver = mf.Manifold.batch_boolean([receiver] + loop + ridge, mf.OpType.Add) - dimples(index + 1, 0, t, 1, dimple_v, 1.5)
     carrier = mf.Manifold.batch_boolean([carrier] + fin + holder, mf.OpType.Add) - dimples(index + 1, 1, t, 0, 10.0, 1.5)
     return receiver, carrier, clip, barbs, b

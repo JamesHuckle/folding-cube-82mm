@@ -16,7 +16,7 @@ unchanged from the original model (left panel).
 
 ## Stronger joints (5 Dec 2026)
 Every connection is now bigger, so nothing should snap off: fins 3.0 mm thick (were 1.6) with a root gusset and two
-per edge, loop posts and bridges 2.0 mm (were 1.2), clip arms 2.0 mm thick and 15 mm long (were 1.2 x 12) with round
+per edge, loop posts 2.0 mm thick and 5.0 mm wide (were 1.2 x 4.0), loop bridges 3.0 mm deep (were 1.2), clip arms 2.0 mm thick and 15 mm long (were 1.2 x 12) with round
 root fillets, ridges 1.6 mm tall (were 1.0). Section numbers from `checks.py` (`checks_strength_table.md`);
 area = b x h, section modulus = b x h^2 / 6 (bending strength is proportional to it):
 
@@ -27,8 +27,8 @@ area = b x h, section modulus = b x h^2 / 6 (bending strength is proportional to
 | fins per plain edge (8 edges: 1 fin -> 2), root | 1.6 -> 3.0 | 6.4 -> 40.3 | 6.30x | 1.71 -> 24.19 | 14.17x |
 | fins per clipped edge (4 edges: 2 fins -> 2), root | 1.6 -> 3.0 | 12.8 -> 40.3 | 3.15x | 3.41 -> 24.19 | 7.09x |
 | fins per clipped edge, above the gusset | 1.6 -> 3.0 | 12.8 -> 26.4 | 2.06x | 3.41 -> 13.20 | 3.87x |
-| loop post (2 per loop), root | 1.2 -> 2.0 | 4.8 -> 12.0 | 2.49x | 0.96 -> 5.18 | 5.40x |
-| loop bridge (beam over the fin) | 1.2 -> 2.0 | 4.8 -> 8.0 | 1.67x | 0.96 -> 2.67 | 2.78x |
+| loop post (2 per loop), root | 1.2 -> 2.0 | 4.8 -> 14.6 | 3.03x | 0.96 -> 6.31 | 6.57x |
+| loop bridge (beam over the fin, depth) | 1.2 -> 3.0 | 4.8 -> 15.0 | 3.12x | 0.96 -> 7.50 | 7.81x |
 | clip arm (the bending part) | 1.2 -> 2.0 | 3.6 -> 8.0 | 2.22x | 0.72 -> 2.67 | 3.70x |
 | clip stem | 3.0 -> 4.0 | 9.0 -> 16.0 | 1.78x | 4.50 -> 10.67 | 2.37x |
 | ridge (per mm of length; height) | 1.0 -> 1.6 | 3.0 -> 5.2 | 1.73x | - | - |
@@ -39,11 +39,11 @@ area = b x h, section modulus = b x h^2 / 6 (bending strength is proportional to
 | Clip-slot bridge span | 3.4 mm | 4.4 mm |
 | Clip arm free length / peak strain while passing the ridge (limit 1 %) | 12 mm / 0.88 % | 15 mm / 0.93 % |
 | Clip root fillet radius | none | 1.0 mm (half the arm) |
-| Cube print time and filament (Bambu X1C, whole plate) | 3 h 7 min 47 s, 103.6 g | 3 h 31 min 40 s, 111.4 g |
-| Fit coupon print time | 19 min 1 s | 24 min 5 s |
+| Cube print time and filament (Bambu X1C, whole plate) | 3 h 7 min 47 s, 103.6 g | 3 h 35 min 28 s, 113.1 g |
+| Fit coupon print time | 19 min 1 s | 24 min 29 s |
 
-The loop bridges on the 4 clipped edges are 1.67x (area) and 2.78x (modulus) stronger, below 3x; on the 8 plain
-edges, with two loops instead of one, 3.3x and 5.6x.
+Every loop is now at least 3x the old one on its own (bridge 3.12x area, 7.81x modulus; post 3.03x, 6.57x); the bridge
+got deeper (3.0 mm), not longer, so its span stays 4.8 mm. On the 8 plain edges there are also two loops instead of one.
 
 ## Assemble (left panel = tripod thread)
 ![Step by step: clips in first, then bottom, left, right, back, top, front](pictures/0_assembly_steps.png)
@@ -66,7 +66,7 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
 
 ## How the joint works
 - **Fins in loops (all 12 edges, 2 per edge).** The later panel of each edge carries 3.0 x 4.4 mm fins with a 0.6 mm
-  root gusset; the earlier panel carries loops (two 2.0 mm posts and a 2.0 mm bridge over a 4.8 mm window) with
+  root gusset; the earlier panel carries loops (two 2.0 mm posts, 5.0 mm wide, and a 3.0 mm deep bridge over a 4.8 mm window) with
   0.2 mm clearance all round. The fins slide into the loops as the later panel goes on, and then hold the earlier
   panel: it can no longer move outward or slide along the edge. That holds every panel on two opposite edges except
   the back, top and front.
@@ -89,7 +89,7 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
 ![Where the bridges are anchored: slot caps and loop bridges stand on 2.0 mm walls](pictures/4b_bridge_anchors.png)
 
 ## Print
-1. Print `out/printed_joint_coupon.3mf` first (24 min 5 s, 7.5 g). Dimples on each piece = pair number.
+1. Print `out/printed_joint_coupon.3mf` first (24 min 29 s, 7.7 g). Dimples on each piece = pair number.
    - Pair 1 (1 dimple): a 60 mm piece of a clipped edge, exactly as on the cube (0.20 mm above the fin), and one clip.
      Push the clip's stem into the carrier's slot (long bar towards the edge), press the carrier onto the receiver's
      edge: the fin slides into the loop and the clip clicks behind the ridge. Pull the carrier straight off: the clip
@@ -112,16 +112,17 @@ slivers under 0.8 mm, and gaps of 0.00-0.15 mm. The new design passes the same c
 
 | Sliced on the Bambu X1C (same project settings, supports off) | Old T-key cube | New all-printed cube |
 |---|---|---|
-| Print time (whole plate) | 3 h 25 min | 3 h 31 min 40 s (panels and 6 clips) |
-| Filament (black + white) | 113.5 g | 111.4 g (11.8 + 99.5) |
+| Print time (whole plate) | 3 h 25 min | 3 h 35 min 28 s (panels and 6 clips) |
+| Filament (black + white) | 113.5 g | 113.1 g (11.8 + 101.3) |
 | Strict printability check (overhang flatter than 60 deg unless a bridge of 5 mm or less with solid under both ends, under 0.8 mm, gap under 0.20 mm) | FAIL on all 6 panels | **PASS on all 6 panels and the clip** |
-| Bridge on the joint features (above the inner face; feature blocks / path length) | 37 / 7972 mm | 30 / 2089 mm (*) |
-| Floating vertical shell on the joint features | 198 / 25242 mm | 87 / 5292 mm (**) |
+| Bridge on the joint features (above the inner face; feature blocks / path length) | 37 / 7972 mm | 54 / 3888 mm (*) |
+| Floating vertical shell on the joint features | 198 / 25242 mm | 85 / 4719 mm (**) |
 | "Overhang wall" on the joint features | 66 / 4.8 mm | 112 / 486 mm (***) |
 
-(*) The tripod thread boss (copied unchanged) and the 28 short bridges themselves.
+(*) The tripod thread boss (copied unchanged), the 28 short bridges themselves (z 6.6 and 12.2 mm) and the solid top
+layers the slicer lays over its own sparse infill inside the 3.0 mm deep loop bridges (z 8.6 mm).
 (**) Shell lines the slicer prints over its own sparse infill or on the root gussets' 45-degree slopes (z 3.2-3.8 mm),
-the tops of the solid loops (z 7.6 mm) and the copied thread boss; the geometry has no downward face there.
+inside the loop tops (z 8.4-8.6 mm) and the copied thread boss; the geometry has no downward face there.
 (***) The slicer labels the outline lines along each side of a bridge's first layer "overhang wall": all 112 sit at
 exactly the bridge heights (z 6.6 mm on the 24 fin loops, z 12.2 mm on the 4 clip slots).
 These slicer labels do **not** prove a bridge is sound: sliced side by side (`research/bridge_rule_test.3mf`), Bambu
@@ -139,10 +140,10 @@ above counts only the joint features, above the 3 mm inner face.
 ## Files
 | File | What it is |
 |---|---|
-| `out/printed_joint_coupon.3mf` | Bambu Studio project: 3 fit-test pairs and a clip (print first: 24 min, 7.5 g) |
+| `out/printed_joint_coupon.3mf` | Bambu Studio project: 3 fit-test pairs and a clip (print first: 24 min, 7.7 g) |
 | `out/printed_cube_82mm.3mf` | Bambu Studio project: six panels + 4 clips + 2 spare clips on one plate, two colours |
 | `sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf` | The coupons sliced for a Bambu X1C |
-| `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 31 min 40 s, 111.4 g) |
+| `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 35 min 28 s, 113.1 g) |
 | `out/panel_*.stl`, `out/clip.stl` | Each part on its own, in print pose, for other slicers (one colour) |
 | `pictures/*.png` | The pictures in this README |
 | `checks_output.txt`, `checks_strength_table.md` | Result of the 26 checks in `checks.py`, and the before/after section table |
