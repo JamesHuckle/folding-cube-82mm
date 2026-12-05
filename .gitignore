@@ -5,3 +5,4 @@ original/unz/
 __pycache__/
 *.stl
 *.sh
+!out/panel_*.stl
