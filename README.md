@@ -32,6 +32,8 @@ inside each solid magnet block, printed over its own infill. The geometry has no
 ## What you need
 - 24 neodymium disc magnets, **N52, 6 mm diameter x 3 mm thick** (one pack of 25 or 50).
 - Superglue (one drop per pocket magnet, 12 drops).
+- Stronger option: 24 x N52 **8 mm x 3 mm** discs (19.1 N per panel instead of 11.4 N). Rebuild first with
+  `.venv/bin/python make_outputs.py '{"magnet_diameter": 8.0, "magnet_inset": 8.8}'` (all 19 checks pass with these values).
 - A felt pen (to mark magnet polarity).
 
 ## Files
