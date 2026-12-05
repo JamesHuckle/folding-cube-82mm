@@ -11,6 +11,11 @@ NAMES = {'left': 'left_tripod_thread', 'right': 'right', 'bottom': 'bottom', 'ba
          'top': 'top', 'front': 'front_coin_notch'}
 CUBE_3MF, COUPONS_3MF = 'out/printed_cube_82mm.3mf', 'out/printed_joint_coupon.3mf'
 SUPPORTS_ON = {'enable_support': '1'}   # James, 5 Dec 2026 23:16 UTC: print with Bambu's default tree(auto) supports on
+# face: (column, row, quarter turns about z). Tree support for a loop or door that opens towards the bed's left or right
+# edge stands on the last 2 mm of the bed, so each outer-column panel turns an edge with no loop or door outwards
+# (left: its bottom edge; right: its bottom edge; top and back: their left and right edges); bottom has loops on all
+# four edges and front has doors on two opposite edges, so they take the middle column, front's doors facing +-y.
+PLATE_LAYOUT = {'left': (0, 0, 2), 'bottom': (1, 0, 0), 'right': (2, 0, 3), 'top': (0, 1, 1), 'front': (1, 1, 1), 'back': (2, 1, 1)}
 THREAD_SUPPORT_FREE_RADIUS = 6.5   # mm around the thread's axis: no support (with the flat ceiling, tree support reached 6.0 mm)
 
 
@@ -92,12 +97,14 @@ def cube_plate_objects(builder, panels, whites, blacks):
 
 
 def panel_plate_placements(panels):
-    """{face: (print pose, plate offset)}: a 3 x 2 grid, 3 mm apart, the front strip left free for the X1C exclusion
-    zone and wipe tower"""
+    """{face: (print pose, plate offset)}: PLATE_LAYOUT's 3 x 2 grid, 3 mm apart, the front strip left free for the X1C
+    exclusion zone and wipe tower"""
     out = {}
-    for i, f in enumerate(['left', 'bottom', 'back', 'top', 'right', 'front']):
-        x, y = 2 + (i % 3) * 85.0, 72 + (i // 3) * 87.0
-        P = print_pose(f); b = np.array(panels[f].transform(P).bounding_box())
+    for f, (column, row, quarter_turns) in PLATE_LAYOUT.items():
+        x, y = 2 + column * 85.0, 72 + row * 87.0
+        c, s = np.round(np.cos(quarter_turns * np.pi / 2)), np.round(np.sin(quarter_turns * np.pi / 2))
+        turn = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+        P = turn @ print_pose(f); b = np.array(panels[f].transform(P).bounding_box())
         out[f] = (P, np.array([x - b[0], y - b[1], -b[2]]))
     return out
 

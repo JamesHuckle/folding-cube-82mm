@@ -100,9 +100,9 @@ through. Nothing else on the plate gets support; the tripod thread needs none be
 
 | Sliced on the Bambu X1C (Bambu Studio command line), supports on | Before (supports off) | Now (supports on) |
 |---|---|---|
-| Cube: model printing time / total time | 3 h 28 min 12 s / 3 h 35 min 28 s | 3 h 37 min 41 s / 3 h 44 min 57 s |
-| Cube: filament (black + white) | 113.1 g | 115.3 g (11.8 + 103.5) |
-| Coupon: model printing time / total time | 17 min 13 s / 24 min 29 s | 20 min 25 s / 27 min 40 s |
+| Cube: model printing time / total time | 3 h 28 min 12 s / 3 h 35 min 28 s | 3 h 35 min 13 s / 3 h 42 min 29 s |
+| Cube: filament (black + white) | 113.1 g | 115.1 g (11.8 + 103.3) |
+| Coupon: model printing time / total time | 17 min 13 s / 24 min 29 s | 20 min 24 s / 27 min 40 s |
 | Coupon: filament | 7.7 g | 9.3 g |
 | Holes with support inside (cube) | 0 of 28 | **28 of 28** |
 | Support in the tripod thread | none | none (pointed roof, no blocker) |
@@ -146,8 +146,8 @@ slivers under 0.8 mm, and gaps of 0.00-0.15 mm. The new design passes the same c
 
 | Sliced on the Bambu X1C (old: supports off; new: supports on) | Old T-key cube | New all-printed cube |
 |---|---|---|
-| Print time (whole plate) | 3 h 25 min | 3 h 44 min 57 s (panels and 6 clips) |
-| Filament (black + white) | 113.5 g | 115.3 g (11.8 + 103.5) |
+| Print time (whole plate) | 3 h 25 min | 3 h 42 min 29 s (panels and 6 clips) |
+| Filament (black + white) | 113.5 g | 115.1 g (11.8 + 103.3) |
 | Strict printability check (overhang flatter than 60 deg unless a bridge of 5 mm or less with solid under both ends, under 0.8 mm, gap under 0.20 mm) | FAIL on all 6 panels | **PASS on all 6 panels and the clip** |
 | Bridge on the joint features (above the inner face; feature blocks / path length) | 37 / 7972 mm | 62 / 4110 mm (*) |
 | Floating vertical shell on the joint features | 198 / 25242 mm | 112 / 5033 mm (**) |
@@ -178,7 +178,7 @@ above counts only the joint features, above the 3 mm inner face.
 | `out/printed_joint_coupon.3mf` | Bambu Studio project: 3 fit-test pairs and a clip, supports on (print first: 28 min, 9.3 g) |
 | `out/printed_cube_82mm.3mf` | Bambu Studio project: six panels + 4 clips + 2 spare clips on one plate, two colours, supports on |
 | `sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf` | The coupons sliced for a Bambu X1C |
-| `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 44 min 57 s, 115.3 g) |
+| `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 42 min 29 s, 115.1 g) |
 | `out/panel_*.stl`, `out/clip.stl` | Each part on its own, in print pose, for other slicers (one colour) |
 | `pictures/*.png` | The pictures in this README |
 | `checks_output.txt`, `checks_strength_table.md` | Result of the 29 checks in `checks.py`, and the before/after section table |

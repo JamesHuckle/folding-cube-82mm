@@ -5,7 +5,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from modular_cube import FACES, CLIP_PRINT, CubeBuilder, load_original, print_pose
-from make_outputs import build_all, clip_plate_positions
+from make_outputs import build_all, clip_plate_positions, panel_plate_placements
 
 TINT = {'left': (0.90, 0.62, 0.30), 'right': (0.35, 0.60, 0.90), 'front': (0.92, 0.38, 0.38),
         'back': (0.40, 0.78, 0.45), 'bottom': (0.66, 0.50, 0.90), 'top': (0.95, 0.82, 0.30)}
@@ -171,16 +171,14 @@ if __name__ == '__main__':
           title='Clip (dark grey) in its slot on the front panel (red); its two barbs sit\n0.2 mm behind the 45-degree ridge on the left panel (orange)')
     # print plate
     fig, ax = plt.subplots(figsize=(8, 8))
-    order = ['left', 'bottom', 'back', 'top', 'right', 'front']
-    for i, f in enumerate(order):
-        x, y = 2 + (i % 3) * 85.0, 72 + (i // 3) * 87.0
-        P = print_pose(f); m = panels[f].transform(P); b = np.array(m.bounding_box()); m = m.translate([x - b[0], y - b[1], -b[2]])
+    placements = panel_plate_placements(panels)
+    for f, (P, d) in placements.items():
+        m = panels[f].transform(P).translate(d)
         for poly in m.project().to_polygons():
             p = np.asarray(poly); ax.fill(p[:, 0], p[:, 1], color=TINT[f], ec='k', lw=0.3)
-        bm = blacks[f].transform(P).translate([x - b[0], y - b[1], -b[2]])
-        for poly in bm.project().to_polygons():
+        for poly in blacks[f].transform(P).translate(d).project().to_polygons():
             p = np.asarray(poly); ax.fill(p[:, 0], p[:, 1], color='k', lw=0)
-        ax.text(x + 41, y + 41, f, ha='center', va='center', fontsize=10, color='crimson', weight='bold')
+        b = np.array(m.bounding_box()); ax.text((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, f, ha='center', va='center', fontsize=10, color='crimson', weight='bold')
     clip = builder.clip_local().transform(CLIP_PRINT); cb = np.array(clip.bounding_box())
     for k, (x, y) in enumerate(clip_plate_positions(len(builder.clips) + builder.P['clip_spares'])):
         for poly in clip.translate([x - cb[0], y - cb[1], -cb[2]]).project().to_polygons():
@@ -192,10 +190,8 @@ if __name__ == '__main__':
     plt.tight_layout(); plt.savefig('pictures/6_print_plate.png', dpi=100); plt.close(fig)
     # the plate as a 3D render, to show nothing hangs over
     plate = []
-    for i, f in enumerate(order):
-        x, y = (i % 3) * 88.0, (i // 3) * 88.0
-        m = panels[f].transform(print_pose(f)); b = np.array(m.bounding_box())
-        plate.append((m.translate([x - b[0], y - b[1], -b[2]]), TINT[f]))
+    for f, (P, d) in placements.items():
+        plate.append((panels[f].transform(P).translate(d), TINT[f]))
     clip = builder.clip_local().transform(CLIP_PRINT)
     for k in range(len(builder.clips) + builder.P['clip_spares']):
         b = np.array(clip.bounding_box()); plate.append((clip.translate([270 - b[0], 14 * k - b[1], -b[2]]), CLIP))
