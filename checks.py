@@ -180,7 +180,8 @@ report('bridge rule: a 3 mm cantilever ledge FAILS, a 4.4 mm loop bridge passes,
 
 # 8. printability (strict) of every printed part: 6 panels and the clip; the copied thread boss is the original part James printed
 bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; boss_xy = (bx - (cx - 41.0), by - (cy - 41.0))
-def boss_mask(cen): return np.hypot(cen[:, 0] - boss_xy[0], cen[:, 1] - boss_xy[1]) < 12.3
+def boss_mask(cen):   # the copied thread below its roof (the original part James printed); the roof and boss above are checked
+    return (np.hypot(cen[:, 0] - boss_xy[0], cen[:, 1] - boss_xy[1]) < 12.3) & (cen[:, 2] < P['thread_roof_start'] - 1e-3)
 bridge_table = []
 def printability(panels_, pose, pairs_, extra=()):
     rows, ok = [], True
@@ -289,9 +290,9 @@ for face, role in ORIGINAL_FACE_ROLE.items():
 report('marker tiles match the folded original (sym diff ~0) and sit inside their panel', all(d[3] < 0.01 and d[4] < 0.01 for d in diffs),
        '; '.join(f'{a}->{b}: tiles {v:.1f} mm3, sym diff {s:.4f}, outside panel {i:.4f}' for a, b, v, s, i in diffs))
 
-# 11. tripod thread region identical to the original, and its pitch re-measured on the new mesh
+# 11. tripod thread region identical to the original below the roof start (the thread itself), and its pitch re-measured
 r = 11.8
-cyl = mf.Manifold.cylinder(14.0, r, r, 256).translate([bx, by, 0.0])
+cyl = mf.Manifold.cylinder(P['thread_roof_start'], r, r, 256).translate([bx, by, 0.0])
 orig_region = to_manifold(white_orig) ^ cyl
 new_region = (panels['left'].transform(invert_affine(face_local_to_assembly('A', S))).translate([cx - 41.0, cy - 41.0, 0])) ^ cyl
 sym = (orig_region - new_region).volume() + (new_region - orig_region).volume()
@@ -301,9 +302,30 @@ phi = np.arctan2(tv[:, 1] - by, tv[:, 0] - bx); crest = tr < 2.62; best = (0, 0)
 for pitch in np.arange(1.0, 1.6, 0.0005):
     R_ = abs(np.mean(np.exp(1j * 2 * np.pi * (tv[crest, 2] - pitch * phi[crest] / (2 * np.pi)) / pitch)))
     if R_ > best[0]: best = (R_, pitch)
-report('tripod thread region identical to original (sym diff < 0.01 mm3); pitch and diameters within 0.05 mm',
+report(f"tripod thread region identical to original below the roof start (z 0-{P['thread_roof_start']} mm, sym diff < 0.01 mm3); pitch and diameters within 0.05 mm",
        sym < 0.01 and abs(best[1] - 1.2695) < 0.05 and abs(2 * tr.min() - 5.194) < 0.05 and abs(2 * tr.max() - 6.936) < 0.05,
        f'sym diff {sym:.4f} mm3 (region volume {orig_region.volume():.1f} mm3); new pitch {best[1]:.4f} (orig 1.2695), minor {2*tr.min():.3f} (orig 5.194), major {2*tr.max():.3f} (orig 6.936)')
+
+# 11b. no flat downward face at the top of a blind hole (James, 5 Dec 2026 23:24 UTC). The tripod thread is the cube's only
+#      blind hole (loops and slots are open at both ends). Its top, from the roof start up, must pass the 60-degree rule with no
+#      exemption and hold no flat face, not even a short bridge. Known answer: the original flat ceiling fails.
+from modular_cube import thread_roof_geometry
+def blind_hole_top(left_panel):
+    top = lambda cen: ~((np.hypot(cen[:, 0] - boss_xy[0], cen[:, 1] - boss_xy[1]) < P['thread_roof_base_radius'] + 0.5) & (cen[:, 2] >= P['thread_roof_start'] - 1e-3))
+    part = left_panel.transform(print_pose('left')); o = overhang_report(part, top)
+    tm = to_trimesh(part); n = tm.face_normals[~top(tm.triangles_center)]
+    o['roof_steepest_normal_z'] = round(float(n[:, 2].min()), 4) if len(n) else None    # -0.5 = 60 deg from flat, -1 = flat
+    return o['ok'] and not o['bridges'], o
+flat_builder = CubeBuilder(dict(overrides, thread_pointed_roof=False))
+roof_ok, roof_o = blind_hole_top(panels['left'])
+flat_ok, flat_o = blind_hole_top(flat_builder.build(white_orig, black_orig)[0]['left'])
+cone_h, cone_tip, boss_top = thread_roof_geometry(P)
+report('no flat downward face at the top of a blind hole: the tripod thread ends in a cone that passes the 60-degree rule; the original flat ceiling fails',
+       roof_ok and not flat_ok,
+       f"cone: base radius {P['thread_roof_base_radius']} mm at z {P['thread_roof_start']}, sides {90 - P['thread_roof_half_angle']:.0f} deg from flat, tip z {cone_tip:.2f}, "
+       f"boss top z {boss_top:.2f} ({boss_top - cone_tip:.2f} mm over the tip); flagged {roof_o['flagged_area_mm2']} mm2, flat bridges {len(roof_o['bridges'])}, "
+       f"roof's most downward normal z {roof_o['roof_steepest_normal_z']} (-0.5 = 60 deg, -1 = flat); known answer, flat ceiling (must fail, {'fails' if not flat_ok else 'PASSES'}): "
+       f"flagged {flat_o['flagged_area_mm2']} mm2 + {sum(b['area_mm2'] for b in flat_o['bridges']):.1f} mm2 as bridge, most downward normal z {flat_o['roof_steepest_normal_z']}")
 
 # 12. fit coupons: pair 1 is the clipped edge (same insertion sweep as the cube); pairs 2-3 are fin + loop with a wider gap
 #     above the fin (0.30 / 0.40 mm, in case the bridge sags). Closed, zero overlap, gaps, printable, measured fin-to-bridge gap.
@@ -338,19 +360,66 @@ report('fit coupons: 3 pairs, fin-to-bridge gap 0.20 / 0.40 / 0.60 mm as printed
        'gaps >= 0.20 mm, printable, carrier slides on', cok,
        '; '.join(rows))
 
-# 12. supports off in every shipped project and slice (James, 5 Dec 2026, screenshot of tree supports in the fin loops): with
-#     supports on, Bambu Studio fills all 24 fin loops with tree support. Every hole is a short bridge printed with no support.
+# 12. supports ON (James, 5 Dec 2026 23:16 UTC: print with Bambu's default tree supports, every hole supported). Every shipped
+#     project and slice has supports on (not build plate only, no blockers); in the sliced G-code every hole of the plate has support
+#     under its bridge, the tripod thread (pointed roof) has none within 6.5 mm of its axis, and every other support segment is a tree's foot on the bed near a hole.
+#     Known answer: the 19edd39 cube (3 mm doors, no blocker) sliced the same way must fail (4 of 28 holes empty).
 import zipfile
-support_rows = []
+from make_outputs import cube_plate_objects, coupon_plate_objects, part_union, thread_support_free_zone
+from support_accounting import account_plate
+FOOT_REACH = 15.0     # mm: a bed pad must lie this close to a supported hole
+AS_IN_19EDD39 = dict(clip_holder_length=3.0, thread_pointed_roof=False)   # the parameters that differ from the 19edd39 cube
+def supports_verdict(gcode, project, plate, thread=None):
+    r = account_plate(gcode, project, plate, part_union, thread)
+    supported = sum(inside > 0 for inside, *_ in r['per_hole'].values())
+    ok = r['reconciles'] and supported == len(r['per_hole']) and r['thread'] == 0 and \
+        all(o['bed_pad'] and o['hole_distance'] <= FOOT_REACH for o in r['other'])
+    others = '; '.join(f"{o['segments']} at xy {o['xy']} z {o['z'][0]}-{o['z'][1]}: {'bed pad' if o['bed_pad'] else 'standing tree'} "
+                       f"{o['hole_distance']} mm from {o['nearest_hole'].split(' (')[0]}" for o in r['other'])
+    return ok, (f"{r['total']} support segments, holes supported {supported} of {len(r['per_hole'])}, thread {r['thread']}, "
+                f"other {sum(o['segments'] for o in r['other'])} ({others or 'none'}), adds up {r['reconciles']}")
+settings_rows, settings_ok = [], True
 for name in ('printed_cube_82mm', 'printed_joint_coupon'):
     for path in (f'out/{name}.3mf', f'sliced/{name}/{name}.gcode.3mf'):
         with zipfile.ZipFile(path) as z:
-            project = json.loads(z.read('Metadata/project_settings.config'))
-            per_object = z.read('Metadata/model_settings.config').decode().lower().count('support"')
-            support_lines = z.read('Metadata/plate_1.gcode').decode().count('; FEATURE: Support') if path.startswith('sliced') else 0
-        support_rows.append((path, project.get('enable_support'), per_object, support_lines))
-report('supports off: every shipped project and slice has enable_support "0", no per-object support setting and no support lines',
-       all(on == '0' and per_object == 0 and lines == 0 for _, on, per_object, lines in support_rows),
-       '; '.join(f'{p}: enable_support "{on}", per-object {n}, support lines {lines}' for p, on, n, lines in support_rows))
+            project = json.loads(z.read('Metadata/project_settings.config')); model = z.read('Metadata/model_settings.config').decode()
+        on, plate_only, found = project.get('enable_support'), project.get('support_on_build_plate_only'), model.count('subtype="support_blocker"')
+        settings_ok &= on == '1' and plate_only == '0' and found == 0 and 'enable_support' not in model
+        settings_rows.append(f'{path}: enable_support "{on}", build plate only "{plate_only}", support blockers {found}')
+cube_plate = cube_plate_objects(B, panels, whites, blacks)
+cube_ok, cube_row = supports_verdict('sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf', 'out/printed_cube_82mm.3mf', cube_plate, thread_support_free_zone(B, panels))
+coupon_ok, coupon_row = supports_verdict('sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf', 'out/printed_joint_coupon.3mf', coupon_plate_objects())
+old_ok, old_row = supports_verdict('research/supports_on_19edd39.gcode.3mf', 'research/supports_on_19edd39.3mf',
+                                   cube_plate_objects(OLD_19EDD39 := CubeBuilder(dict(overrides, **AS_IN_19EDD39)), *(old_built := OLD_19EDD39.build(white_orig, black_orig))),
+                                   thread_support_free_zone(OLD_19EDD39, old_built[0]))
+report('supports on: every shipped project and slice has supports on, no blockers; every hole of the cube (28) and coupon (4) '
+       'holds support, none in the thread, every other support line explained; the 19edd39 cube fails',
+       settings_ok and cube_ok and coupon_ok and not old_ok,
+       '; '.join(settings_rows) + f"; cube: {cube_row}; coupon: {coupon_row}; known answer, 19edd39 cube with 3 mm doors (must fail, "
+       f"{'fails' if not old_ok else 'PASSES'}): {old_row}")
+
+# 13. support removal (James, 5 Dec 2026 23:16 UTC): every hole is open at both ends, so its support can be pushed straight out with
+#     a small screwdriver or pick; Bambu leaves its support top gap (support_top_z_distance) under every bridge, the same 0.20 mm
+#     as the fin-to-bridge gap. Measured per hole in the sliced G-code (highest support layer vs bridge underside).
+from support_accounting import plate_holes, open_directions, account
+removal_rows, removal_ok = [], True
+for plate, gcode, project in ((cube_plate, 'sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf', 'out/printed_cube_82mm.3mf'),
+                              (coupon_plate_objects(), 'sliced/printed_joint_coupon/printed_joint_coupon.gcode.3mf', 'out/printed_joint_coupon.3mf')):
+    with zipfile.ZipFile(project) as z: top_gap = float(json.loads(z.read('Metadata/project_settings.config'))['support_top_z_distance'])
+    printed = {n: part_union(parts) for n, parts in plate}
+    holes = plate_holes(list(plate), part_union); per_hole = account(gcode, project, holes)['per_hole']
+    for name, poly, height in holes:
+        ways = open_directions(printed[name.split(' hole')[0]], poly, height)
+        gap = round(printed_underside(height) - per_hole[name][2], 2) if per_hole[name][2] is not None else None   # bridge prints on a layer
+        removal_ok &= bool(ways) and gap is not None and gap >= top_gap - 1e-6
+        spans = [[ways[0], ways[0]]] if ways else []
+        for w in ways[1:]:
+            if w - spans[-1][1] <= 5: spans[-1][1] = w
+            else: spans.append([w, w])
+        removal_rows.append(f"{name.split(' (')[0]}: open both ends at {', '.join(f'{a}-{b}' for a, b in spans) or 'none'} deg, "
+                            f"support top {gap} mm under the bridge as printed")
+    removal_rows.append(f'{project}: support_top_z_distance {top_gap} mm (fin-to-bridge gap {P["fin_bridge_gap"]} mm)')
+report('support removal: every hole of the cube and coupon is open at both ends (a straight push-out line clears the part) and its support '
+       'stops at least the support top gap under the bridge', removal_ok, '; '.join(removal_rows))
 
 print('SUMMARY', sum(results), 'of', len(results), 'checks passed')

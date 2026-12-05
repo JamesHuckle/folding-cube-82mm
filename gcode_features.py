@@ -47,7 +47,8 @@ def read_gcode(path):
     return open(path).read()
 
 
-def analyse(gcode_text, footprints, pad=1.0, watch=WATCH):
+def analyse(gcode_text, footprints, pad=1.0, watch=WATCH, ends=False):
+    """ends=True: points hold (object, x0, y0, x1, y1, z) per segment instead of its midpoint (object, x, y, z)"""
     def owner(x, y):
         for name, (x0, y0, x1, y1) in footprints.items():
             if x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad: return name
@@ -67,13 +68,13 @@ def analyse(gcode_text, footprints, pad=1.0, watch=WATCH):
         vals = dict(num.findall(line.split(';')[0]))
         nx, ny = float(vals.get('X', x)), float(vals.get('Y', y))
         e = float(vals.get('E', 0))
-        if e > 0 and line.startswith('G1') and feature:
-            seg = float(np.hypot(nx - x, ny - y))
+        seg = float(np.hypot(nx - x, ny - y))
+        if e > 0 and line.startswith('G1') and feature and seg > 1e-6:   # zero-length 'G1 E..' = un-retraction, not a feature line
             o = owner((x + nx) / 2, (y + ny) / 2)
             length[(o, feature)] += seg; blocks[(o, feature)].add(block_id)
             if z > ABOVE + 0.01:   # above the panel's flat inner face: joint features only
                 length[(o, feature + ' above')] += seg; blocks[(o, feature + ' above')].add(block_id)
-            if feature in watch: points[feature].append((o, (x + nx) / 2, (y + ny) / 2, z))
+            if feature in watch: points[feature].append((o, x, y, nx, ny, z) if ends else (o, (x + nx) / 2, (y + ny) / 2, z))
         x, y = nx, ny
     return length, blocks, points
 

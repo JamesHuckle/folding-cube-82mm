@@ -1,7 +1,7 @@
 """Modular 82 mm marker cube: six separate mitred panels and four small clips, all printed plastic (nothing to buy).
 
 Every panel prints outer face down. Every joint feature is a straight vertical wall rising from the flat inner face;
-the only downward faces are loop bridges of 4.4 mm and clip-holder bridges of 3.4 mm (both under the 5 mm limit).
+the only downward faces are loop bridges of 4.8 mm and clip-holder bridges of 4.4 mm (both under the 5 mm limit).
 
 How it holds (assembly order bottom, left, right, back, top, front; take apart in reverse):
   * Every edge has a fin on the later panel that slides into a bridged loop on the earlier panel as the later
@@ -40,13 +40,16 @@ PARAMETERS = dict(
     clip_root_fillet=1.0,        # round fillet where each arm leaves the clip's centre block (half the arm thickness)
     clip_stem_width=4.0, clip_barb_length=3.0,
     clip_barb_overlap=0.7,       # barb reaches 0.7 mm under the ridge top (most the arm ever bends)
-    clip_holder_length=3.0, clip_holder_wall=2.0, clip_grip=1.0,
+    clip_holder_length=6.0, clip_holder_wall=2.0, clip_grip=1.0,   # holder (door) 6 mm deep: Bambu supports its slot from 5 mm (research/door_depth_test.py)
     ridge_height=1.6, ridge_top_width=2.0,               # 45-degree ridge on the neighbour panel
     clip_max_strain=0.01,        # James: about 1 % peak strain or less, zero once seated
     min_load_path=2.0,           # James: nothing in a load path thinner than 2.0 mm (the bending arm is exactly 2.0)
     clip_spares=2,
     notch_width=14.0, notch_depth=2.0,   # coin slot: front panel's bottom edge cut back 2 mm over 14 mm
-    boss_copy_radius=11.85,      # 1/4"-20 tripod thread boss copied unchanged from the original model
+    boss_copy_radius=11.85,      # 1/4"-20 tripod thread boss copied from the original model (thread unchanged below its roof)
+    thread_pointed_roof=True,    # James 5 Dec 23:24 UTC: the blind thread ends in a cone, not a flat ceiling, so it prints unsupported
+    thread_roof_start=10.0, thread_roof_base_radius=3.5,  # cone starts at the original ceiling (z from the outer face); base just over the 3.47 mm major radius
+    thread_roof_half_angle=30.0, thread_roof_cover=2.0,   # sides 60 deg from flat (printability limit); 2.0 mm solid over the tip
 )
 ROOT2 = math.sqrt(2.0)
 FACES = {'left': (0, -1), 'right': (0, 1), 'front': (1, -1), 'back': (1, 1), 'bottom': (2, -1), 'top': (2, 1)}
@@ -75,6 +78,7 @@ ORIGINAL_FACE_ROLE = {'A': 'left', 'E': 'right', 'B': 'bottom', 'C': 'back', 'F'
 ORIGINAL_FACE_CENTRES = {'A': (41.1, 41.1), 'B': (122.312, 41.1), 'C': (41.1, 122.312),
                          'D': (125.1, 125.312), 'E': (206.312, 125.312), 'F': (206.312, 44.1)}
 ORIGINAL_BOSS_CENTRE = (41.014, 41.136)   # original 1/4"-20 tripod thread boss, net coordinates
+ORIGINAL_BOSS_HEIGHT = 14.0                 # from the outer face; the thread's flat ceiling is at 10.0
 
 
 def face_local_to_assembly(original_face, S):
@@ -115,13 +119,32 @@ def load_original(path='original/unz/3D/3dmodel.model'):
     return bodies['1'], bodies['2']   # white, black
 
 
-def add_original_details(panels, S, t, boss_copy_radius, original_white=None, original_black=None):
-    """Copy the original 1/4"-20 tripod boss into panels['left'] (in place) and return (black tiles per face, boss axis)."""
+def thread_roof_geometry(P):
+    """(cone height, tip z, boss top z) of the thread's pointed roof, z from the outer face"""
+    height = P['thread_roof_base_radius'] / np.tan(np.radians(P['thread_roof_half_angle']))
+    tip = P['thread_roof_start'] + height
+    return height, tip, max(ORIGINAL_BOSS_HEIGHT, tip + P['thread_roof_cover'])
+
+
+def thread_roof(boss, x, y, boss_radius, P):
+    """Cut a cone over the blind thread from its ceiling up; grow the boss (sides narrowing at 45 degrees) if the cone
+    needs more than the original boss height to keep P['thread_roof_cover'] of solid over its tip."""
+    height, tip, top = thread_roof_geometry(P)
+    if top > ORIGINAL_BOSS_HEIGHT:
+        grow = top - ORIGINAL_BOSS_HEIGHT
+        boss += mf.Manifold.cylinder(grow + 0.01, boss_radius, boss_radius - grow - 0.01, 256).translate([x, y, ORIGINAL_BOSS_HEIGHT - 0.01])
+    return boss - mf.Manifold.cylinder(height, P['thread_roof_base_radius'], 0.0, 256).translate([x, y, P['thread_roof_start']])
+
+
+def add_original_details(panels, S, t, P, original_white=None, original_black=None):
+    """Copy the original 1/4"-20 tripod boss into panels['left'] (in place), its flat thread ceiling replaced by a cone
+    (P['thread_pointed_roof']; the old T-key design has none), and return (black tiles per face, boss axis)."""
     black = {f: mf.Manifold() for f in FACES}; boss_axis = None
     if original_white is not None:
-        bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; r = boss_copy_radius
+        bx, by = ORIGINAL_BOSS_CENTRE; cx, cy = ORIGINAL_FACE_CENTRES['A']; r = P['boss_copy_radius']
         cyl = mf.Manifold.cylinder(14.02, r, r, 256).translate([bx, by, -0.01])
         local = (to_manifold(original_white) ^ cyl).translate([-(cx - 41.0), -(cy - 41.0), 0])
+        if P.get('thread_pointed_roof'): local = thread_roof(local, bx - (cx - 41.0), by - (cy - 41.0), r, P)
         M = face_local_to_assembly('A', S)
         hole = mf.Manifold.cylinder(t + 0.02, r - 0.05, r - 0.05, 256).translate([bx - (cx - 41.0), by - (cy - 41.0), -0.01])
         panels['left'] = (panels['left'] - hole.transform(M)) + local.transform(M)
@@ -179,7 +202,7 @@ class PanelGeometry:
 def finish_panels(panels, S, t, P, notch, original_white=None, original_black=None):
     """Cut the coin notch from the front, copy the tripod boss and tiles: returns (panels, whites, black, boss axis)."""
     panels['front'] = panels['front'] - notch
-    black, boss_axis = add_original_details(panels, S, t, P['boss_copy_radius'], original_white, original_black)
+    black, boss_axis = add_original_details(panels, S, t, P, original_white, original_black)
     return panels, {f: panels[f] - black[f] for f in FACES}, black, boss_axis
 
 

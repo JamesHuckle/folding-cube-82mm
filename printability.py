@@ -93,7 +93,8 @@ def overhang_report(part, exclude=None):
             poly = unary_union([Polygon(t[:, :2]).buffer(1e-6) for t in tri[sel] if Polygon(t[:, :2]).area > 1e-9])
             height = float(cen[sel, 2].mean())
             info = dict(area_mm2=round(float(area[sel].sum()), 3), height_mm=round(height, 2),
-                        normal_z=round(float(n[sel, 2].min()), 4), at_xy=np.round(cen[sel][:, :2].mean(0), 1).tolist(), flat=bool(flat))
+                        normal_z=round(float(n[sel, 2].min()), 4), at_xy=np.round(cen[sel][:, :2].mean(0), 1).tolist(), flat=bool(flat),
+                        footprint=poly)
             if flat and not poly.is_empty:
                 info.update(bridge_anchors(poly, _layer_polygons(part, z_min + height - LAYER / 2)))
                 if info['anchored'] and info['span_mm'] <= MAX_BRIDGE: bridges.append(info); continue

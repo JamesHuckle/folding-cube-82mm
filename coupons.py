@@ -15,7 +15,7 @@ from modular_cube import CubeBuilder, ROOT2, CLIP_PRINT
 EDGE_FRAME = np.eye(4)[:3]                                                    # local (u, v, s) -> (x, y, z)
 RECEIVER_PRINT = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]], float)  # receiver prints with u up
 CARRIER_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)   # carrier prints with v up
-WIDTH, CLIP_AT = 12.5, 24.5
+WIDTH, CLIP_AT = 15.5, 24.5     # 15.5: the carrier piece holds the whole 6 mm door (holder reaches u 14.0 mm)
 FIN_BRIDGE_GAPS = [0.20, 0.40, 0.60]          # whole 0.2 mm layers (0.30 would print as 0.40); pair 1, 2, 3 = 1, 2, 3 dimples
 LENGTHS, FIN_AT = [60.0, 12.0, 12.0], [54.0, 6.0, 6.0]
 
