@@ -51,7 +51,7 @@ or less. It fails the cantilever and passes all 20 bridges of the cube (each: sp
 | `research/bridge_rule_test.3mf` | Not for printing: a cantilever ledge, a 4.4 mm and a 6 mm bridge, to test the bridge rule and the slicer's labels |
 
 ## Print
-1. Print `out/printed_joint_coupon.3mf` first (19 min 0 s, 4.9 g). Dimples on each piece = pair number.
+1. Print `out/printed_joint_coupon.3mf` first (19 min 1 s, 4.9 g). Dimples on each piece = pair number.
    - Pair 1 (1 dimple): a 42 mm piece of a clipped edge, exactly as on the cube (0.20 mm above the fin), and two clips.
      Push a clip's stem into the carrier's slot (flat bar towards the edge), press the carrier onto the receiver's edge:
      the fin slides into the loop and the clip clicks behind the ridge. Pull the carrier straight off: the clip lets go.
