@@ -97,6 +97,8 @@ not "on build plate only"). Leave it on. Bambu puts one small tree support insid
 loops and the 4 clip-slot holders ("doors"), stopping 0.2 mm under each bridge. **Before assembly, push the 28
 supports out with a small screwdriver or pick:** every hole is open at both ends, so each one pushes straight
 through. Nothing else on the plate gets support; the tripod thread needs none because it ends in a pointed roof.
+Plate layout: the left and right columns' panels are turned so an edge with no loops or doors faces the bed's sides,
+so no support stands at the bed edge (the nearest support is 11.1 mm in, from the sliced G-code, commit b104606).
 
 | Sliced on the Bambu X1C (Bambu Studio command line), supports on | Before (supports off) | Now (supports on) |
 |---|---|---|
