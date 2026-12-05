@@ -2,12 +2,13 @@
 import os, zipfile, json
 import numpy as np, manifold3d as mf, trimesh
 from modular_cube import CubeBuilder, FACES, load_original, to_trimesh, print_pose
-from coupons import joint_pair, front_key_pair, JOINT_CLEARANCES, WEDGE_INTERFERENCES, A_PRINT, B_PRINT
+from coupons import magnet_pair, MAGNET_CLEARANCES, RING_PRINT, BLOCK_PRINT
 
 ORIGINAL = 'original/folding_cube_82mm.3mf'
 WHITE_EXTRUDER, BLACK_EXTRUDER = 2, 1      # as in the original project (filament 1 black, filament 2 white)
-NAMES = {'left': 'left_tripod_thread', 'right': 'right', 'bottom': 'bottom_slides_in_1st', 'back': 'back_slides_down_2nd',
-         'top': 'top_slides_in_3rd', 'front': 'front_key_4th'}
+NAMES = {'left': 'left_tripod_thread', 'right': 'right', 'bottom': 'bottom', 'back': 'back',
+         'top': 'top', 'front': 'front_coin_notch'}
+CUBE_3MF, COUPONS_3MF = 'out/magnet_cube_82mm.3mf', 'out/magnet_joint_coupons.3mf'
 
 
 def on_plate(m, x, y):
@@ -52,6 +53,15 @@ def build_all(overrides=None):
     return builder, panels, whites, blacks
 
 
+def write_coupons():
+    cobjs = []
+    for i, c in enumerate(MAGNET_CLEARANCES):
+        A, B, _ = magnet_pair(c, i)
+        cobjs.append((f'magnet_{c:.2f}mm_ring_piece', [('white', on_plate(A.transform(RING_PRINT), 98 + 22 * i, 100), WHITE_EXTRUDER)]))
+        cobjs.append((f'magnet_{c:.2f}mm_block_piece', [('white', on_plate(B.transform(BLOCK_PRINT), 98 + 22 * i, 124), WHITE_EXTRUDER)]))
+    write_3mf(COUPONS_3MF, cobjs)
+
+
 if __name__ == '__main__':
     import sys
     overrides = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
@@ -67,18 +77,9 @@ if __name__ == '__main__':
         objs.append((NAMES[f], [('white', whites[f].transform(P).translate(d), WHITE_EXTRUDER),
                                 ('black', blacks[f].transform(P).translate(d), BLACK_EXTRUDER)]))
         to_trimesh(panels[f].transform(P).translate(d)).export(f'out/panel_{NAMES[f]}.stl')
-    write_3mf('out/modular_cube_82mm.3mf', objs)
-    cobjs = []
-    for i, c in enumerate(JOINT_CLEARANCES):
-        A, B = joint_pair(c, i)
-        cobjs.append((f'joint_{c:.2f}mm_key_piece', [('white', on_plate(A.transform(A_PRINT), 30 + 22 * i, 75), WHITE_EXTRUDER)]))
-        cobjs.append((f'joint_{c:.2f}mm_slot_piece', [('white', on_plate(B.transform(B_PRINT), 30 + 22 * i, 100), WHITE_EXTRUDER)]))
-    for i, w in enumerate(WEDGE_INTERFERENCES):
-        A, B = front_key_pair(w, i)
-        cobjs.append((f'front_key_wedge_{w:.2f}mm_key_piece', [('white', on_plate(A.transform(A_PRINT), 150 + 30 * i, 75), WHITE_EXTRUDER)]))
-        cobjs.append((f'front_key_wedge_{w:.2f}mm_slot_piece', [('white', on_plate(B.transform(B_PRINT), 150 + 30 * i, 110), WHITE_EXTRUDER)]))
-    write_3mf('out/fit_joint_coupons.3mf', cobjs)
-    for p in ('out/modular_cube_82mm.3mf', 'out/fit_joint_coupons.3mf'):
+    write_3mf(CUBE_3MF, objs)
+    write_coupons()
+    for p in (CUBE_3MF, COUPONS_3MF):
         sc = trimesh.load(p)
         geoms = sc.geometry if hasattr(sc, 'geometry') else {'one': sc}
         b = sc.bounds

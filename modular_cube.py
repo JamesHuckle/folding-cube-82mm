@@ -1,42 +1,52 @@
-"""Modular 82 mm marker cube: six separate rigid panels that lock together with 45-degree T-keys.
+"""Modular 82 mm marker cube: six separate mitred panels held together by 24 small disc magnets.
 
-Every joint surface lies on one of the two 45-degree diagonals of its corner, so each panel prints
-outer face down with no support and no overhang steeper than 45 degrees.
+Every panel prints outer face down and every joint feature is "2.5D": vertical walls rising from the flat inner
+face, plus the 45-degree mitres, which face upward in print. Nothing overhangs and nothing needs a bridge.
 
-Assembly roles (assembly coordinates, cube spans 0..82 on every axis):
-  left   (x=0)  original face A, carries the 1/4"-20 thread; holds slots on all four edges
-  right  (x=82) original face E; holds slots on all four edges
-  bottom (z=0)  original face B; slides in from the front along left/right (+y)
-  back   (y=82) original face C; slides down between left/right and lands on bottom's mitre
-  top    (z=82) original face F; slides in from the front along left/right and lands on back's mitre
-  front  (y=0)  original face D, the key: pushed straight in through gaps in the slot lips,
-                then slid down onto bottom's mitre, where a wedge on its key segments holds it.
+How it holds:
+  * All 12 edges are plain 45-degree mitres. When the panels are pulled inward the mitres close and the cube
+    centres itself (no sliding fits, so no clearance slop).
+  * Each edge has one magnet pair at its middle. One magnet sits in a round pocket ("ring") on the panel that
+    pair pulls inward (magnet axis = that panel's normal). Its partner sits in a drop-in slot in a small block on
+    the neighbour panel, behind a 0.9 mm wall, so the pull presses it against plastic.
+  * Pairs are assigned so every panel is pulled inward on two opposite edges:
+      left and right by their top and bottom edges, top and bottom by their front and back edges,
+      front and back by their left and right edges.
+  * The block on the neighbour has two cheeks that straddle the ring (0.2 mm per side): a shear key that stops
+    panels sliding along the edge (for example when the cube is screwed onto a tripod).
+  * Any panel comes off straight outward along its own normal; any assembly order works.
+
+Coordinates: assembly cube spans 0..82 on every axis. Roles follow the original folding net:
+  left (x=0) = original face A with the 1/4"-20 tripod thread, right (x=82) = E, bottom (z=0) = B,
+  back (y=82) = C, top (z=82) = F, front (y=0) = D (coin notch on its bottom edge for prying it off).
 """
 import json, math, sys
 import numpy as np, manifold3d as mf, trimesh
 from lxml import etree
-from shapely.geometry import MultiPoint
 
 PARAMETERS = dict(
     cube_size=82.0,
     panel_thickness=3.0,
-    clearance=0.15,             # sliding gap per side on every joint face
-    rail_reach=10.1,            # inner rail ends this far from the outer edge, measured along the mitre diagonal
-    key_centre=6.7,             # key centre distance from the outer edge along the mitre diagonal
-    neck_width=2.0, neck_length=1.5, head_width=4.0, head_depth=1.2,
-    rail_end_gap=12.0,          # rails and keys stop this far from each cube corner
-    rail_segments=0, rail_segment_length=12.0,   # sliding edges: 0 = one continuous rail (3 x 12 mm saved 3 g but added 2 min)
-    seat_ramp_length=10.0,      # last part of each sliding key that tightens to seat_clearance
-    seat_clearance=0.03,
-    key_slide=8.0,              # front panel slides down this far after being pushed in
-    key_segments=3, key_segment_length=7.6, key_segment_pitch=21.0,
-    key_wedge_interference=0.08,  # front key segments press the slot lips this much at the end of the slide
-    stop_extra=0.2,             # blind slot ends sit this far past the seated key so the mitres seat first
-    notch_width=14.0, notch_depth=3.0,
+    mitre_gap=0.20,             # designed gap across every mitre; the magnets pull it closed onto the printed layer steps
+    magnet_diameter=6.0, magnet_thickness=3.0,   # N52 disc magnets, 24 needed
+    magnet_clearance=0.20,      # per side, pockets and slots (one drop of superglue holds the pocket magnet)
+    magnet_inset=7.8,           # magnet centre distance from the neighbour panel's outer face
+    ring_wall=1.2,              # wall around the pocket magnet
+    block_gap=0.30,             # gap between the ring top and the neighbour's block (never touches)
+    magnet_wall=0.90,           # plastic between the slot magnet and the pocket magnet (2 slicer lines)
+    block_wall=1.2,             # other walls of the slot block
+    cheek_clearance=0.20,       # shear key: gap per side between the ring and the block's cheeks
+    cheek_thickness=1.2,
+    cheek_floor_gap=0.20,       # cheeks stop this far above the ring panel's inner face
+    notch_width=14.0, notch_depth=2.0,   # coin slot: front panel's bottom edge cut back 2 mm over 14 mm
     boss_copy_radius=11.85,     # 1/4"-20 tripod thread boss copied unchanged from the original model
 )
 ROOT2 = math.sqrt(2.0)
 FACES = {'left': (0, -1), 'right': (0, 1), 'front': (1, -1), 'back': (1, 1), 'bottom': (2, -1), 'top': (2, 1)}
+# which edges pull which panel inward: (pulled panel, neighbour holding the slot magnet)
+MAGNET_EDGES = [('left', 'top'), ('left', 'bottom'), ('right', 'top'), ('right', 'bottom'),
+                ('top', 'front'), ('top', 'back'), ('bottom', 'front'), ('bottom', 'back'),
+                ('front', 'left'), ('front', 'right'), ('back', 'left'), ('back', 'right')]
 # original net face -> assembly role, and face-local (a, b, depth) -> assembly affine rows (S = cube size)
 ORIGINAL_FACE_ROLE = {'A': 'left', 'E': 'right', 'B': 'bottom', 'C': 'back', 'F': 'top', 'D': 'front'}
 ORIGINAL_FACE_CENTRES = {'A': (41.1, 41.1), 'B': (122.312, 41.1), 'C': (41.1, 122.312),
@@ -82,22 +92,25 @@ def load_original(path='original/unz/3D/3dmodel.model'):
     return bodies['1'], bodies['2']   # white, black
 
 
+def outward(face):
+    axis, sign = FACES[face]; n = np.zeros(3); n[axis] = sign; return n
+
+
 class CubeBuilder:
-    def __init__(self, parameters=None, wedge=True):
+    def __init__(self, parameters=None):
         self.P = dict(PARAMETERS, **(parameters or {}))
-        P = self.P
-        self.S, self.t, self.c = P['cube_size'], P['panel_thickness'], P['clearance']
-        self.h = self.c / 2
-        self.wedge = wedge
+        self.S, self.t = self.P['cube_size'], self.P['panel_thickness']
+        self.h = self.P['mitre_gap'] / 2
 
     # ---------- plane helpers ----------
     def depth_form(self, face):
+        """depth below the outer face of `face` = a.p + b"""
         axis, sign = FACES[face]; a = np.zeros(3)
         if sign < 0: a[axis] = 1.0; return a, 0.0
         a[axis] = -1.0; return a, self.S
 
     @staticmethod
-    def keep(m, a, k):   # keep points with a.P >= k
+    def keep(m, a, k):   # keep points with a.p >= k
         n = np.linalg.norm(a); return m.trim_by_plane((a / n).tolist(), k / n)
 
     def slab(self, face):
@@ -105,192 +118,88 @@ class CubeBuilder:
         size[axis] = self.t; lo[axis] = 0.0 if sign < 0 else self.S - self.t
         return mf.Manifold.cube(size).translate(lo)
 
-    def keep_mitre(self, m, own, other):   # own keeps d_own <= d_other - h*sqrt2
+    def keep_mitre(self, m, own, other):   # own keeps depth_own <= depth_other - h*sqrt2 (gap h each side of the mitre)
         a1, b1 = self.depth_form(own); a2, b2 = self.depth_form(other)
         return self.keep(m, a2 - a1, b1 - b2 + self.h * ROOT2)
 
-    def keep_beyond(self, m, owner):        # keep d_owner >= t + h (butt joint, owner keeps the corner)
-        a, b = self.depth_form(owner); return self.keep(m, a, self.t + self.h - b)
-
-    def keep_past_mitre(self, m, a_face, b_face):   # keep d_a >= d_b + h*sqrt2 (b's side of the a-b mitre)
-        a1, b1 = self.depth_form(a_face); a2, b2 = self.depth_form(b_face)
-        return self.keep(m, a1 - a2, self.h * ROOT2 - b1 + b2)
-
-    def keep_within(self, m, face, limit):  # keep d_face <= limit
-        a, b = self.depth_form(face); return self.keep(m, -a, b - limit)
-
-    # ---------- edge frame: (u, v, s) -> assembly, u = depth into A, v = depth into B ----------
+    # ---------- edge frame: local (u, v, s) -> assembly; u = depth into A, v = depth into B, s along the edge ----------
     def edge_matrix(self, A, B):
         axA, sA = FACES[A]; axB, sB = FACES[B]; axE = 3 - axA - axB
-        nA = np.zeros(3); nA[axA] = sA; nB = np.zeros(3); nB[axB] = sB; e = np.zeros(3); e[axE] = 1
+        nA = outward(A); nB = outward(B); e = np.zeros(3); e[axE] = 1
         P0 = np.zeros(3); P0[axA] = 0 if sA < 0 else self.S; P0[axB] = 0 if sB < 0 else self.S
         M = np.zeros((3, 4)); M[:, 0] = -nA; M[:, 1] = -nB; M[:, 2] = e; M[:, 3] = P0
         return M
 
     @staticmethod
-    def pq_to_uv(points):
-        return np.array([[(p - q) / ROOT2, (p + q) / ROOT2] for p, q in points])
-
-    def prism(self, M, polygon_pq, s0, s1):
-        uv = self.pq_to_uv(polygon_pq)
-        x, y = uv[:, 0], uv[:, 1]
-        if 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y) < 0: uv = uv[::-1]
-        solid = mf.CrossSection([uv]).extrude(s1 - s0).translate([0, 0, s0])
-        return solid.transform(M)
-
-    def tapered_box(self, M, rect_a, s_a, rect_b, s_b):
-        pts = []
-        for rect, s in ((rect_a, s_a), (rect_b, s_b)):
-            p0, p1, q0, q1 = rect
-            for p, q in ((p0, q0), (p1, q0), (p1, q1), (p0, q1)):
-                u, v = (p - q) / ROOT2, (p + q) / ROOT2
-                pts.append(M[:, :3] @ np.array([u, v, s]) + M[:, 3])
-        return mf.Manifold.hull_points(np.array(pts))
+    def box(M, u0, u1, v0, v1, s0, s1):
+        return mf.Manifold.cube([u1 - u0, v1 - v0, s1 - s0]).translate([u0, v0, s0]).transform(M)
 
     @staticmethod
-    def rect(p0, p1, q0, q1): return [(p0, q0), (p1, q0), (p1, q1), (p0, q1)]
+    def rod_u(M, u0, u1, v, s, r, n=96):
+        """cylinder along local u from u0 to u1, axis at (v, s)"""
+        return mf.Manifold.cylinder(u1 - u0, r, r, n).rotate([0, 90, 0]).translate([u0, v, s]).transform(M)
 
-    # ---------- key geometry in the (p, q) frame; A side is q > 0 ----------
-    def key_rects(self, dilate_p=0.0, dilate_q_back=0.0, dilate_q_front=0.0):
-        P = self.P; kc, wn, wh, dn, dh = P['key_centre'], P['neck_width'], P['head_width'], P['neck_length'], P['head_depth']
-        neck = (kc - wn / 2, kc + wn / 2, -dn - 0.01, self.h + 0.4)
-        head = (kc - wh / 2 - dilate_p, kc + wh / 2 + dilate_p, -(dn + dh) - dilate_q_front, -dn + dilate_q_back)
-        return neck, head
+    def magnet_layout(self):
+        """Local (u, v, s) numbers for one magnet edge, shared by the cube, the coupons and the checks."""
+        P, t = self.P, self.t
+        R = P['magnet_diameter'] / 2; T = P['magnet_thickness']; c = P['magnet_clearance']; vc = P['magnet_inset']
+        ring_top = t + T                                  # pocket magnet rests on the inner face, flush with the ring top
+        block_u0 = ring_top + P['block_gap']
+        slot_u0 = block_u0 + P['magnet_wall']; slot_u1 = slot_u0 + T + 2 * c
+        block_u1 = slot_u1 + P['block_wall']
+        half_body = R + c + P['block_wall']
+        cheek_in = R + c + P['ring_wall'] + P['cheek_clearance']; cheek_out = cheek_in + P['cheek_thickness']
+        return dict(R=R, T=T, c=c, vc=vc, ring_r_in=R + c, ring_r_out=R + c + P['ring_wall'], ring_top=ring_top,
+                    block_u0=block_u0, block_u1=block_u1, slot_u0=slot_u0, slot_u1=slot_u1,
+                    slot_floor=vc - R, block_top=vc + R + c, half_body=max(half_body, cheek_out), cheek_in=cheek_in,
+                    cheek_out=cheek_out, cheek_u0=t + P['cheek_floor_gap'],
+                    pocket_magnet=(t, t + T), slot_magnet=(slot_u0, slot_u0 + T),
+                    magnet_face_gap=slot_u0 - ring_top)
 
-    def slot_rects(self):
-        P = self.P; kc, wn, wh, dn, dh, c = P['key_centre'], P['neck_width'], P['head_width'], P['neck_length'], P['head_depth'], self.c
-        neck = (kc - wn / 2 - c, kc + wn / 2 + c, -dn - 0.01, 1.0)
-        head = (kc - wh / 2 - c, kc + wh / 2 + c, -(dn + dh) - c, -dn + c)
-        return neck, head
+    def joint_parts(self, M, sc):
+        """One magnet joint in edge frame M at s = sc. Returns (add to A, cut from A, add to B, cut from B,
+        (pocket magnet, slot magnet)); A is the panel the pair pulls inward."""
+        L = self.magnet_layout(); t = self.t
+        ring = self.rod_u(M, t - 0.01, L['ring_top'], L['vc'], sc, L['ring_r_out'])
+        pocket = self.rod_u(M, t, L['ring_top'] + 1, L['vc'], sc, L['ring_r_in'])
+        hb, ci, co = L['half_body'], L['cheek_in'], L['cheek_out']
+        block = self.box(M, L['block_u0'], L['block_u1'], t - 0.01, L['block_top'], sc - hb, sc + hb)
+        cheeks = [self.box(M, L['cheek_u0'], L['block_u0'] + 0.01, t - 0.01, L['block_top'], s0, s1)
+                  for s0, s1 in ((sc - co, sc - ci), (sc + ci, sc + co))]
+        slot = self.box(M, L['slot_u0'], L['slot_u1'], L['slot_floor'], L['block_top'] + 1, sc - L['R'] - L['c'], sc + L['R'] + L['c'])
+        magnets = (self.rod_u(M, *L['pocket_magnet'], L['vc'], sc, L['R']), self.rod_u(M, *L['slot_magnet'], L['vc'], sc, L['R']))
+        return [ring], [pocket], [block] + cheeks, [slot], magnets
 
-    def rail(self, M, side, s0, s1):
-        t, h, pr = self.t, self.h, self.P['rail_reach']; overlap = 0.4
-        p_lo = h + t * ROOT2 - overlap; q_hi = pr - t * ROOT2 + overlap
-        tri = [(p_lo, h), (pr, h), (pr, q_hi)]
-        if side == 'B': tri = [(p, -q) for p, q in tri]
-        return self.prism(M, tri, s0, s1)
-
-    def joint_report(self):
-        P, c, h, t = self.P, self.c, self.h, self.t
-        kc, wn, wh, dn, dh, pr = P['key_centre'], P['neck_width'], P['head_width'], P['neck_length'], P['head_depth'], P['rail_reach']
-        sn, sh = self.slot_rects()
-        return {
-            'lip_thickness_mm': round(dn - c - h, 3),
-            'neck_width_mm': wn, 'head_depth_mm': dh,
-            'slot_to_outer_face_wall_mm': round((sh[0] + sh[2]) / ROOT2, 3),
-            'slot_to_rail_top_wall_mm': round(pr - sh[1], 3),
-            'rail_reach_from_each_outer_face_mm': round(pr * ROOT2 - t, 3),
-            'rail_gap_at_corners_mm': round(P['rail_end_gap'] - (pr * ROOT2 - t), 3),
-        }
-
-    # ---------- the keyed edges ----------
-    def keyed_edges(self):
-        S, e0 = self.S, self.P['rail_end_gap']
-        out = []
-        for B in ('left', 'right'):
-            out.append(dict(A='bottom', B=B, kind='slide', travel=+1))   # s axis = +y, enters from y=0
-            out.append(dict(A='top', B=B, kind='slide', travel=+1))
-            out.append(dict(A='back', B=B, kind='slide', travel=-1))     # s axis = +z, enters from z=82
-            out.append(dict(A='front', B=B, kind='bayonet', travel=-1))
-        return out
-
-    def segment_starts(self):
-        P = self.P; return [P['rail_end_gap'] + i * P['key_segment_pitch'] for i in range(P['key_segments'])]
-
-    def bayonet_parts(self, M, starts, s_lo):
-        """Front-key joint: short key segments (wedged at their top end), a slot under the lip for the slide,
-        and an entry gap in the lip above each seated segment. Returns (key solids for A, cut solids for B)."""
-        P, c = self.P, self.c; hl, slide = P['key_segment_length'], P['key_slide']
-        neck, head = self.key_rects(); slot_neck, slot_head = self.slot_rects()
-        wedge = (c + P['key_wedge_interference']) if self.wedge else 0.0
-        _, head_wedged = self.key_rects(0.0, wedge, 0.0)
-        keys, cuts = [], []
-        for z in starts:
-            keys.append(self.prism(M, self.rect(*neck[:2], *neck[2:]), z, z + hl))
-            keys.append(self.tapered_box(M, head, z, head_wedged, z + hl))   # widest at the top (trailing) end
-        s_hi = starts[-1] + hl + slide + c
-        cuts += [self.prism(M, self.rect(*slot_neck[:2], *slot_neck[2:]), s_lo, s_hi),
-                 self.prism(M, self.rect(*slot_head[:2], *slot_head[2:]), s_lo, s_hi)]
-        for z in starts:
-            # entry gap: everything the key segment passes through while being pushed in along -u;
-            # its far side rises at 45 degrees (constant p) so the slot panel has no flat ceiling
-            p0, p1, q0 = slot_head[0], slot_head[1], slot_head[2]; q_end = 1.0
-            gap = [(p0, q0), (p1, q0), (p1, q_end), (p0 + q0 - q_end, q_end)]
-            cuts.append(self.prism(M, gap, z + slide - c, z + slide + hl + c))
-        return keys, cuts
-
-    def edge_parts(self, edge):
-        """Return (parts added to A, parts added to B, parts cut from B)."""
-        P, S, c = self.P, self.S, self.c; e0 = P['rail_end_gap']
-        M = self.edge_matrix(edge['A'], edge['B'])
-        neck, head = self.key_rects()
-        slot_neck, slot_head = self.slot_rects()
-        cutB = []
-        if edge['kind'] == 'slide':
-            # rails and keys as short segments (less plastic, same lock); slots stay continuous for sliding
-            n, Ls = P['rail_segments'], P['rail_segment_length']
-            spans = [(a, a + Ls) for a in np.linspace(e0, S - e0 - Ls, n)] if n else [(e0, S - e0)]
-            addA = [self.rail(M, 'A', a, b) for a, b in spans]
-            addB = [self.rail(M, 'B', a, b) for a, b in spans]
-            ramp = min(P['seat_ramp_length'], spans[0][1] - spans[0][0]); d_end = c - P['seat_clearance']
-            _, head_wide = self.key_rects(d_end, d_end, d_end)
-            trailing = 0 if edge['travel'] > 0 else len(spans) - 1   # the key segment that enters last
-            for k, (a, b) in enumerate(spans):
-                addA.append(self.prism(M, self.rect(*neck[:2], *neck[2:]), a, b))
-                if k != trailing:
-                    addA.append(self.prism(M, self.rect(*head[:2], *head[2:]), a, b))
-                elif edge['travel'] > 0:   # widest at its low-s (trailing) end
-                    addA.append(self.tapered_box(M, head_wide, a, head, a + ramp))
-                    if b - a > ramp: addA.append(self.prism(M, self.rect(*head[:2], *head[2:]), a + ramp - 0.01, b))
-                else:
-                    if b - a > ramp: addA.append(self.prism(M, self.rect(*head[:2], *head[2:]), a, b - ramp + 0.01))
-                    addA.append(self.tapered_box(M, head, b - ramp, head_wide, b))
-            if edge['travel'] > 0: s_lo, s_hi = -1.0, S - e0 + c + P['stop_extra']
-            else: s_lo, s_hi = e0 - c - P['stop_extra'], S + 1.0
-            cutB += [self.prism(M, self.rect(*slot_neck[:2], *slot_neck[2:]), s_lo, s_hi),
-                     self.prism(M, self.rect(*slot_head[:2], *slot_head[2:]), s_lo, s_hi)]
-        else:  # bayonet: short key segments, gaps in the lips, short slide down
-            addA = [self.rail(M, 'A', e0, S - e0)]
-            addB = [self.rail(M, 'B', e0, S - e0)]
-            keys, cuts = self.bayonet_parts(M, self.segment_starts(), e0 - c - P['stop_extra'])
-            addA += keys; cutB += cuts
-        return addA, addB, cutB
+    def magnet_edge(self, A, B):
+        """The magnet joint at the middle of edge A-B, A pulled inward."""
+        L = self.magnet_layout(); M = self.edge_matrix(A, B); sc = self.S / 2
+        addA, cutA, addB, cutB, (pocket_magnet, slot_magnet) = self.joint_parts(M, sc)
+        centre = lambda pair: M[:, :3] @ [sum(pair) / 2, L['vc'], sc] + M[:, 3]
+        magnets = [dict(panel=A, kind='pocket', edge=(A, B), solid=pocket_magnet, axis=-outward(A), centre=centre(L['pocket_magnet'])),
+                   dict(panel=B, kind='slot', edge=(A, B), solid=slot_magnet, axis=-outward(A), centre=centre(L['slot_magnet']))]
+        return addA, cutA, addB, cutB, magnets
 
     # ---------- panels ----------
     def bare_panel(self, face):
         m = self.slab(face)
-        constraints = {
-            'left':   [('mitre', 'front'), ('mitre', 'back'), ('mitre', 'bottom'), ('mitre', 'top')],
-            'right':  [('mitre', 'front'), ('mitre', 'back'), ('mitre', 'bottom'), ('mitre', 'top')],
-            'front':  [('mitre', 'bottom')],
-            'back':   [('mitre', 'left'), ('mitre', 'right'), ('mitre', 'bottom'), ('mitre', 'top')],
-            'bottom': [('mitre', 'left'), ('mitre', 'right'), ('mitre', 'front'), ('mitre', 'back')],
-            'top':    [('mitre', 'left'), ('mitre', 'right'), ('mitre', 'back'), ('beyond', 'front')],
-        }[face]
-        for kind, other in constraints:
-            m = self.keep_mitre(m, face, other) if kind == 'mitre' else self.keep_beyond(m, other)
-        if face == 'front':
-            # front owns the two top corner columns above the left/right-top mitres (top stops at front's inner face)
-            for side in ('left', 'right'):
-                m = self.keep_mitre(m, 'front', side) + self.keep_past_mitre(m, side, 'top')
+        for other in FACES:
+            if other != face and FACES[other][0] != FACES[face][0]:
+                m = self.keep_mitre(m, face, other)
         return m
 
     def build(self, original_white=None, original_black=None):
-        S = self.S
+        S, P = self.S, self.P
         panels = {f: self.bare_panel(f) for f in FACES}
-        adds = {f: [] for f in FACES}; cuts = {f: [] for f in FACES}
-        for edge in self.keyed_edges():
-            addA, addB, cutB = self.edge_parts(edge)
-            adds[edge['A']] += addA; adds[edge['B']] += addB; cuts[edge['B']] += cutB
+        adds = {f: [] for f in FACES}; cuts = {f: [] for f in FACES}; self.magnets = []
+        for A, B in MAGNET_EDGES:
+            addA, cutA, addB, cutB, mags = self.magnet_edge(A, B)
+            adds[A] += addA; cuts[A] += cutA; adds[B] += addB; cuts[B] += cutB; self.magnets += mags
         for f in FACES:
-            m = panels[f]
-            if adds[f]: m = mf.Manifold.batch_boolean([m] + adds[f], mf.OpType.Add)
-            if cuts[f]: m = m - mf.Manifold.batch_boolean(cuts[f], mf.OpType.Add)
-            panels[f] = m
-        # coin notch on the front panel's bottom outer edge
-        P = self.P; w = P['notch_width']; nd = P['notch_depth']
-        tri =mf.CrossSection([np.array([[-1, -1], [nd, -1], [nd, 0], [0, nd], [-1, nd]], float)])  # (y, z) with y+z <= nd
-        notch = tri.extrude(w).transform(np.array([[0, 0, 1, S / 2 - w / 2], [1, 0, 0, 0], [0, 1, 0, 0]], float))
+            m = mf.Manifold.batch_boolean([panels[f]] + adds[f], mf.OpType.Add)
+            panels[f] = m - mf.Manifold.batch_boolean(cuts[f], mf.OpType.Add)
+        # coin notch on the front panel's bottom edge, for prying the front off; straight walls, so it prints face down
+        w = P['notch_width']; nd = P['notch_depth']
+        notch = mf.Manifold.cube([w, self.t + 2, nd + 1]).translate([S / 2 - w / 2, -1, -1])
         panels['front'] = panels['front'] - notch
         black = {f: mf.Manifold() for f in FACES}
         if original_white is not None:
@@ -303,8 +212,7 @@ class CubeBuilder:
             panels['left'] = (panels['left'] - hole.transform(M)) + local.transform(M)
             self.boss_axis = M[:, :3] @ np.array([bx - (cx - 41.0), by - (cy - 41.0), 0]) + M[:, 3]
         if original_black is not None:
-            parts = original_black.split(only_watertight=False)
-            for part in parts:
+            for part in original_black.split(only_watertight=False):
                 ctr = part.bounds.mean(0)[:2]
                 face = min(ORIGINAL_FACE_CENTRES, key=lambda k: np.hypot(*(ctr - np.array(ORIGINAL_FACE_CENTRES[k]))))
                 cx, cy = ORIGINAL_FACE_CENTRES[face]
@@ -312,6 +220,10 @@ class CubeBuilder:
                 black[ORIGINAL_FACE_ROLE[face]] += piece
         whites = {f: panels[f] - black[f] for f in FACES}
         return panels, whites, black
+
+    def joint_report(self):
+        L = self.magnet_layout()
+        return {k: round(float(v), 3) for k, v in L.items() if not isinstance(v, tuple)}
 
 
 def print_pose(face):
@@ -327,12 +239,7 @@ if __name__ == '__main__':
     white_orig, black_orig = load_original()
     builder = CubeBuilder(overrides)
     panels, whites, blacks = builder.build(white_orig, black_orig)
-    os.makedirs('build', exist_ok=True)
     for f in FACES:
-        to_trimesh(whites[f]).export(f'build/{f}_white.stl')
-        if not blacks[f].is_empty(): to_trimesh(blacks[f]).export(f'build/{f}_black.stl')
-        to_trimesh(panels[f]).export(f'build/{f}_panel.stl')
         print(f, 'volume %.1f mm3' % panels[f].volume(), 'genus', panels[f].genus(), 'status', panels[f].status())
-    print('joint', json.dumps(builder.joint_report()))
-    print('tripod thread axis (assembly)', np.round(builder.boss_axis, 3).tolist())
+    print('magnets', len(builder.magnets), 'joint', json.dumps(builder.joint_report()))
     print('built in %.1f s' % (time.time() - t0))

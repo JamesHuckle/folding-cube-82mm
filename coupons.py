@@ -1,59 +1,37 @@
-"""Fit-test coupons: one short corner joint pair per clearance, and one front-key (push in, slide 8 mm, wedge) pair per wedge strength.
-Joint pieces print exactly like the real panels (outer face down). Dimple count on each piece = clearance index."""
+"""Fit-test coupons for the magnet edge joint: one short mitred edge pair per magnet clearance.
+
+Each pair is the cube's real joint cut down to 14.9 x 14 mm: the "ring" piece holds a magnet in a round pocket, the
+"block" piece holds the partner magnet in a drop-in slot and straddles the ring with its two cheeks (shear key).
+Both pieces print outer face down like the real panels. Dimple count on each piece = clearance index (1, 2, 3).
+"""
 import numpy as np, manifold3d as mf
 from modular_cube import CubeBuilder, ROOT2
 
-JOINT_CLEARANCES = [0.10, 0.15, 0.20, 0.25]
-WEDGE_INTERFERENCES = [0.04, 0.08, 0.12]   # front key press per side at the end of the slide (0.08 is the cube default)
-EDGE_FRAME = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], float)   # (u, v, s) -> (x, y, z)
+MAGNET_CLEARANCES = [0.20, 0.25, 0.30]
+EDGE_FRAME = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], float)   # local (u, v, s) -> (x, y, z)
+RING_PRINT = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]], float)   # ring piece prints with u up
+BLOCK_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)  # block piece prints with v up
+WIDTH, LENGTH = 14.9, 14.0
 
 
-def dimples(count, axis_up, along, across_at, s_at, top):
+def dimples(count, up_axis, top, across_axis, across_at, s_at):
+    """small 1.0 mm holes 0.5 mm deep in the inner face (vertical walls in print)"""
     out = []
     for i in range(count):
-        d = mf.Manifold.cylinder(0.6 + 0.01, 0.8, 0.8, 24)
-        pos = [0.0, 0.0, 0.0]; pos[along] = across_at; pos[2] = s_at + 2.4 * i
-        if axis_up == 0:   # surface u = top, dimple goes into -u
-            d = d.rotate([0, 90, 0]).translate([top - 0.6, pos[1], pos[2]])
-        else:              # surface v = top
-            d = d.rotate([-90, 0, 0]).translate([pos[0], top - 0.6, pos[2]])
-        out.append(d)
+        d = mf.Manifold.cylinder(0.5 + 0.01, 0.5, 0.5, 24)
+        pos = [0.0, 0.0, s_at + 1.8 * i]; pos[across_axis] = across_at
+        d = d.rotate([0, 90, 0]) if up_axis == 0 else d.rotate([-90, 0, 0])
+        pos[up_axis] = top - 0.5
+        out.append(d.translate(pos))
     return mf.Manifold.batch_boolean(out, mf.OpType.Add)
 
 
-def corner_slabs(b, width, length):
-    A = mf.Manifold.cube([b.t, width, length]).trim_by_plane([-1 / ROOT2, 1 / ROOT2, 0], b.h)
-    B = mf.Manifold.cube([width, b.t, length]).trim_by_plane([1 / ROOT2, -1 / ROOT2, 0], b.h)
-    return A + b.rail(EDGE_FRAME, 'A', 0, length), B + b.rail(EDGE_FRAME, 'B', 0, length)
-
-
-def joint_pair(clearance, index, width=16.0, length=12.0):
-    b = CubeBuilder({'clearance': clearance}); t, h = b.t, b.h
-    M = EDGE_FRAME
-    A, B = corner_slabs(b, width, length)
-    neck, head = b.key_rects(); slot_neck, slot_head = b.slot_rects()
-    A = mf.Manifold.batch_boolean([A, b.prism(M, b.rect(*neck[:2], *neck[2:]), 0, length),
-                                   b.prism(M, b.rect(*head[:2], *head[2:]), 0, length)], mf.OpType.Add)
-    B = B - b.prism(M, b.rect(*slot_neck[:2], *slot_neck[2:]), -1, length + 1) \
-        - b.prism(M, b.rect(*slot_head[:2], *slot_head[2:]), -1, length + 1)
-    A = A - dimples(index + 1, 0, 1, 13.6, 2.4, t)
-    B = B - dimples(index + 1, 1, 0, 13.6, 2.4, t)
-    return A, B   # assembled pose, edge frame
-
-
-A_PRINT = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]], float)   # A prints with u up
-B_PRINT = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)   # B prints with v up
-
-
-def front_key_pair(wedge_interference, index, wedge=True, width=16.0, length=22.0, seat=2.0):
-    """Same geometry as the front panel's joint: push A in along +u 8 mm above the seat, then slide down 8 mm.
-    The blind end of the slot stands in for the bottom panel's mitre as the stop."""
-    b = CubeBuilder({'key_wedge_interference': wedge_interference}, wedge=wedge)
-    A, B = corner_slabs(b, width, length)
-    keys, cuts = b.bayonet_parts(EDGE_FRAME, [seat], seat - b.c)
-    A = mf.Manifold.batch_boolean([A] + keys, mf.OpType.Add)
-    B = B - mf.Manifold.batch_boolean(cuts, mf.OpType.Add)
-    A = A - dimples(index + 1, 0, 1, 13.6, 12.0, b.t)
-    B = B - dimples(index + 1, 1, 0, 13.6, 12.0, b.t)
-    return A, B
-
+def magnet_pair(clearance, index):
+    """(ring piece, block piece, [magnet solids]) in the assembled edge pose."""
+    b = CubeBuilder({'magnet_clearance': clearance}); t, h = b.t, b.h
+    ringA = mf.Manifold.cube([t, WIDTH, LENGTH]).trim_by_plane([-1 / ROOT2, 1 / ROOT2, 0], h)    # keep v - u >= h*sqrt2
+    blockB = mf.Manifold.cube([WIDTH, t, LENGTH]).trim_by_plane([1 / ROOT2, -1 / ROOT2, 0], h)   # keep u - v >= h*sqrt2
+    addA, cutA, addB, cutB, magnets = b.joint_parts(EDGE_FRAME, LENGTH / 2)
+    A = mf.Manifold.batch_boolean([ringA] + addA, mf.OpType.Add) - mf.Manifold.batch_boolean(cutA, mf.OpType.Add) - dimples(index + 1, 0, t, 1, 13.4, 2.0)
+    B = mf.Manifold.batch_boolean([blockB] + addB, mf.OpType.Add) - mf.Manifold.batch_boolean(cutB, mf.OpType.Add) - dimples(index + 1, 1, t, 0, 13.4, 2.0)
+    return A, B, list(magnets)
