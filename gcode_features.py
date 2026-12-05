@@ -47,7 +47,7 @@ def read_gcode(path):
     return open(path).read()
 
 
-def analyse(gcode_text, footprints, pad=1.0):
+def analyse(gcode_text, footprints, pad=1.0, watch=WATCH):
     def owner(x, y):
         for name, (x0, y0, x1, y1) in footprints.items():
             if x0 - pad <= x <= x1 + pad and y0 - pad <= y <= y1 + pad: return name
@@ -73,7 +73,7 @@ def analyse(gcode_text, footprints, pad=1.0):
             length[(o, feature)] += seg; blocks[(o, feature)].add(block_id)
             if z > ABOVE + 0.01:   # above the panel's flat inner face: joint features only
                 length[(o, feature + ' above')] += seg; blocks[(o, feature + ' above')].add(block_id)
-            if feature in WATCH: points[feature].append((o, (x + nx) / 2, (y + ny) / 2, z))
+            if feature in watch: points[feature].append((o, (x + nx) / 2, (y + ny) / 2, z))
         x, y = nx, ny
     return length, blocks, points
 

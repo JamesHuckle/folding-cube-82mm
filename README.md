@@ -89,6 +89,13 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
 ![Where the bridges are anchored: slot caps and loop bridges stand on 2.0 mm walls](pictures/4b_bridge_anchors.png)
 
 ## Print
+**Supports off.** Leave Bambu Studio's Support > Enable support unticked (the projects ship with it off). Every hole
+is a short bridge (4.8 mm or 4.4 mm) made to print without support; with supports on, Bambu Studio builds a tree-support
+cone inside all 24 fin loops, up to 0.2 mm under the bridge, which would have to be dug out of every hole
+(sliced with supports on, not printed). Sliced correctly the
+cube shows model time 3 h 28 min 12 s, total 3 h 35 min 28 s; with supports on it shows 3 h 33 min 36 s / 3 h 40 min 52 s.
+![One fin loop, side view, sliced with supports off and on](research/supports_on_vs_off.png)
+
 1. Print `out/printed_joint_coupon.3mf` first (24 min 29 s, 7.7 g). Dimples on each piece = pair number.
    - Pair 1 (1 dimple): a 60 mm piece of a clipped edge, exactly as on the cube (0.20 mm above the fin), and one clip.
      Push the clip's stem into the carrier's slot (long bar towards the edge), press the carrier onto the receiver's
@@ -146,16 +153,16 @@ above counts only the joint features, above the 3 mm inner face.
 | `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 35 min 28 s, 113.1 g) |
 | `out/panel_*.stl`, `out/clip.stl` | Each part on its own, in print pose, for other slicers (one colour) |
 | `pictures/*.png` | The pictures in this README |
-| `checks_output.txt`, `checks_strength_table.md` | Result of the 26 checks in `checks.py`, and the before/after section table |
+| `checks_output.txt`, `checks_strength_table.md` | Result of the 27 checks in `checks.py`, and the before/after section table |
 | `research/bridge_rule_test.3mf` | Not for printing: a cantilever ledge, a 4.4 mm and a 6 mm bridge, to test the bridge rule and the slicer's labels |
 
 ## Code
 - `modular_cube.py`: parametric model (all sizes in `PARAMETERS`) and the one assembly path (`assembly_steps`).
-- `checks.py`: 26 checks: printed parts only; closed solids; zero overlap; mitre gaps; outer box; no break-through;
+- `checks.py`: 27 checks: printed parts only; closed solids; zero overlap; mitre gaps; outer box; no break-through;
   mobility, hinging and free play with and without clips; assembly path in order with the clip bend measured; clip
   strain; strict printability on all panels and the clip; the bridge rule on known answers (cantilever fails); every
   bridge's span and end support; nothing in a load path under 2.0 mm (known answers: 1.9 mm fails, 2.0 passes);
-  strength before/after; the same check failing the old design; tiles; thread; 3 coupon pairs.
+  strength before/after; the same check failing the old design; tiles; thread; 3 coupon pairs; supports off in both projects.
 - `printability.py`: the strict printability check. `gcode_features.py`: counts overhang, bridge and floating shell
   per panel in sliced G-code and draws where they are.
 - `make_outputs.py`: 3MF and STL files. `render.py`, `render_coupons.py`: pictures. `coupons.py`: fit test.

@@ -338,4 +338,19 @@ report('fit coupons: 3 pairs, fin-to-bridge gap 0.20 / 0.40 / 0.60 mm as printed
        'gaps >= 0.20 mm, printable, carrier slides on', cok,
        '; '.join(rows))
 
+# 12. supports off in every shipped project and slice (James, 5 Dec 2026, screenshot of tree supports in the fin loops): with
+#     supports on, Bambu Studio fills all 24 fin loops with tree support. Every hole is a short bridge printed with no support.
+import zipfile
+support_rows = []
+for name in ('printed_cube_82mm', 'printed_joint_coupon'):
+    for path in (f'out/{name}.3mf', f'sliced/{name}/{name}.gcode.3mf'):
+        with zipfile.ZipFile(path) as z:
+            project = json.loads(z.read('Metadata/project_settings.config'))
+            per_object = z.read('Metadata/model_settings.config').decode().lower().count('support"')
+            support_lines = z.read('Metadata/plate_1.gcode').decode().count('; FEATURE: Support') if path.startswith('sliced') else 0
+        support_rows.append((path, project.get('enable_support'), per_object, support_lines))
+report('supports off: every shipped project and slice has enable_support "0", no per-object support setting and no support lines',
+       all(on == '0' and per_object == 0 and lines == 0 for _, on, per_object, lines in support_rows),
+       '; '.join(f'{p}: enable_support "{on}", per-object {n}, support lines {lines}' for p, on, n, lines in support_rows))
+
 print('SUMMARY', sum(results), 'of', len(results), 'checks passed')
