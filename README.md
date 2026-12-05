@@ -91,8 +91,8 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
 ## Print
 **Supports off.** Leave Bambu Studio's Support > Enable support unticked (the projects ship with it off). Every hole
 is a short bridge (4.8 mm or 4.4 mm) made to print without support; with supports on, Bambu Studio builds a tree-support
-cone inside all 24 fin loops, up to 0.2 mm under the bridge, which would have to be dug out of every hole
-(sliced with supports on, not printed). Sliced correctly the
+cone inside all 24 fin loops, up to 0.2 mm under the bridge, and inside the tripod thread; it would have to be dug
+out of every hole (sliced with supports on, not printed). Sliced correctly the
 cube shows model time 3 h 28 min 12 s, total 3 h 35 min 28 s; with supports on it shows 3 h 33 min 36 s / 3 h 40 min 52 s.
 ![One fin loop, side view, sliced with supports off and on](research/supports_on_vs_off.png)
 
