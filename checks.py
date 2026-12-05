@@ -94,6 +94,45 @@ free_without = free_moves([(f, panels[f], union([panels[g] for g in names if g !
 report('mobility: with the 4 clips in, no panel and no clip can move 0.5 mm in any direction; without them only the front comes off (-y)',
        free_with == [] and free_without == ['front -y'], f"free with clips: {free_with or 'none'}; free without clips: {free_without}")
 
+# 5b. hinging: tilt each panel (carrying its clips) 1 degree both ways about each of its 4 outer edges. With the clips in,
+#     no panel may swing open; without them the back (about its top edge), the top (about its front edge) and the front
+#     swing open: that is why the 4 clips are needed.
+def about_edge(m, point, direction, degrees):
+    a = np.radians(degrees); k = direction / np.linalg.norm(direction)
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]]); R = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
+    T = np.zeros((3, 4)); T[:, :3] = R; T[:, 3] = point - R @ point; return m.transform(T)
+def free_hinges(with_clips):
+    out = []
+    for f in names:
+        mine = union([panels[f]] + ([c['solid'] for c in carried[f]] if with_clips else []))
+        rest = union([panels[g] for g in names if g != f] + ([c['solid'] for c in clips if c['carrier'] != f] if with_clips else []))
+        for g in names:
+            if FACES[g][0] == FACES[f][0]: continue
+            M = B.edge_matrix(f, g)
+            if any(not hit(about_edge(mine, M[:, 3], M[:, 2], sgn), rest) for sgn in (1.0, -1.0)): out.append(f'{f} about its {g} edge')
+    return out
+hinge_with, hinge_without = free_hinges(True), free_hinges(False)
+expected_without = sorted(['back about its top edge', 'top about its front edge'] + [f'front about its {g} edge' for g in ('left', 'right', 'bottom', 'top')])
+report('hinging: with the 4 clips in, no panel swings open 1 degree about any edge; without them the back, top and front do',
+       hinge_with == [] and sorted(hinge_without) == expected_without, f"free with clips: {hinge_with or 'none'}; free without clips: {hinge_without}")
+
+# 5c. free play (rattle): how far each seated panel (carrying its clips) can slide in each direction before it touches anything
+def free_travel(mine, rest, d):
+    lo, hi = 0.0, 1.0
+    if not hit(mine.translate((d * hi).tolist()), rest): return hi
+    for _ in range(12):
+        mid = (lo + hi) / 2
+        if hit(mine.translate((d * mid).tolist()), rest): hi = mid
+        else: lo = mid
+    return lo
+play = {}
+for label, mine, rest in movers[:6]:
+    n = outward(label)
+    play[label] = (free_travel(mine, rest, n), max(free_travel(mine, rest, sgn * np.eye(3)[ax]) for ax in range(3) if ax != FACES[label][0] for sgn in (1, -1)))
+report('free play per seated panel: at most 0.30 mm outward and 0.45 mm sideways (0.20 mm gaps, nothing preloaded)',
+       all(o <= 0.30 and s_ <= 0.45 for o, s_ in play.values()),
+       '; '.join(f'{f}: outward {o:.2f} mm, sideways {s_:.2f} mm' for f, (o, s_) in play.items()))
+
 # 6. assembly path, in order: each panel (carrying its clips) slides in from 20 mm out along its normal, 0.25 mm steps, with every
 #    earlier panel and clip in place. Only clip barbs may touch, only their own ridge; measure how far each barb must bend (+u)
 #    to pass. Taking apart is the same path in reverse.

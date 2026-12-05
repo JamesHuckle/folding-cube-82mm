@@ -41,7 +41,7 @@ exactly the bridge heights (z 5.2 mm on the 16 fin loops, z 9.6 mm on the 4 clip
 | `sliced/printed_cube_82mm/printed_cube_82mm.gcode.3mf` | The cube sliced for a Bambu X1C (3 h 7 min 47 s, 103.5 g) |
 | `out/panel_*.stl`, `out/clip.stl` | Each part on its own, in print pose, for other slicers (one colour) |
 | `pictures/*.png` | The pictures in this README |
-| `checks_output.txt` | Result of the 20 checks in `checks.py` |
+| `checks_output.txt` | Result of the 22 checks in `checks.py` |
 
 ## Print
 1. Print `out/printed_joint_coupon.3mf` first (15 min 3 s, 3.4 g): a 42 mm piece of a clipped edge (receiver with a
@@ -82,6 +82,8 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
   nothing is bent. Passing the ridge, each 12 mm arm (1.2 mm thick) bends at most 0.7 mm: peak strain
   1.5 x 1.2 x 0.7 / 12^2 = 0.88 %, under the 1 % that PLA takes again and again. `checks.py` computes this from the
   parameters and also measures the 0.7 mm in an assembly simulation. A worn clip is replaced by a spare.
+- Without the clips the back, top and front would swing open about one edge (`checks.py` tilts every panel 1 degree
+  about each edge); with them nothing moves. Free play of a seated panel is 0.20 mm (front 0.28 mm outward).
 - Mitres have a 0.2 mm gap; every sliding gap is 0.20 mm per side.
 
 ![Fin joint, cut through its middle](pictures/5_joint_closeup.png)
@@ -90,8 +92,8 @@ Order matters: **bottom, left, right, back, top, front**. Each panel goes straig
 
 ## Code
 - `modular_cube.py`: parametric model (all sizes in `PARAMETERS`).
-- `checks.py`: 20 checks: printed parts only; closed solids; zero overlap; mitre gaps; outer box; no break-through;
-  mobility with and without clips; assembly path in order with the clip bend measured; clip strain; strict
+- `checks.py`: 22 checks: printed parts only; closed solids; zero overlap; mitre gaps; outer box; no break-through;
+  mobility, hinging and free play with and without clips; assembly path in order with the clip bend measured; clip strain; strict
   printability on all panels and the clip; the same check failing the old design; tiles; thread; coupon.
 - `printability.py`: the strict printability check. `gcode_features.py`: counts overhang, bridge and floating shell
   per panel in sliced G-code and draws where they are.
