@@ -319,7 +319,7 @@ above counts only the joint features, above the 3 mm inner face.
 This is a remix of a folding marker cube made with [AprilFold](https://github.com/muayad-chalabi/aprilfold) by the
 aprilfold contributors, which builds on [aprilcube](https://github.com/younghyopark/aprilcube) by Younghyo Park. The
 original cube, `original/folding_cube_82mm.3mf` (a Bambu Studio project made with AprilFold on 3 Dec 2026), gives this
-one its marker layout, its two-colour print settings and its 1/4\"-20 tripod thread. Both projects are MIT licensed. If
+one its marker layout, its two-colour print settings and its 1/4"-20 tripod thread. Both projects are MIT licensed. If
 you use the markers for pose detection in research, please cite aprilcube as its README asks.
 
 This repository is MIT licensed too: see `LICENSE`, which keeps the aprilcube and AprilFold copyright notices.
