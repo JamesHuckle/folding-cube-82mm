@@ -10,7 +10,6 @@ from make_outputs import PLATE_LAYOUT, build_all, clip_plate_positions, panel_pl
 TINT = {'left': (0.90, 0.62, 0.30), 'right': (0.35, 0.60, 0.90), 'front': (0.92, 0.38, 0.38),
         'back': (0.40, 0.78, 0.45), 'bottom': (0.66, 0.50, 0.90), 'top': (0.95, 0.82, 0.30)}
 LIGHT = np.array([0.4, -0.6, 0.7]); LIGHT /= np.linalg.norm(LIGHT)
-OUT = {'left': (-1, 0, 0), 'right': (1, 0, 0), 'front': (0, -1, 0), 'back': (0, 1, 0), 'bottom': (0, 0, -1), 'top': (0, 0, 1)}
 
 
 def tris(m):
@@ -40,9 +39,29 @@ def scene(path, items, lims, elev=24, azim=-58, title=None, size=(9, 9), distanc
     plt.tight_layout(); plt.savefig(path, dpi=110); plt.close(fig)
 
 
-def render_rgb(items, lims, elev=24, azim=-58, size=(9, 9), distance=None):
-    import pyrender, trimesh
+CAMERA_FIELD_OF_VIEW = np.radians(30)
+
+
+def camera_pose(lims, elev, azim, distance=None):
+    """(centre looked at, camera pose) for render_rgb: elev/azim in degrees like matplotlib, distance 2.6 x the span"""
     centre = np.array([(a + b) / 2 for a, b in lims]); span = max(b - a for a, b in lims)
+    e, a = np.radians(elev), np.radians(azim); d = distance or span * 2.6
+    return centre, look_at(centre + d * np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)]), centre)
+
+
+def project_to_pixels(points, lims, elev=24, azim=-58, size=(9, 9), distance=None, with_distance=False):
+    """pixel (x, y) of each 3D point in the picture render_rgb draws with the same arguments (and its depth along the view)"""
+    _, pose = camera_pose(lims, elev, azim, distance)
+    p = (np.asarray(points, float) - pose[:3, 3]) @ pose[:3, :3]      # camera frame: x right, y up, looking along -z
+    W, H = int(size[0] * 110), int(size[1] * 110); half = np.tan(CAMERA_FIELD_OF_VIEW / 2)
+    x, y = p[:, 0] / (-p[:, 2] * half * W / H), p[:, 1] / (-p[:, 2] * half)
+    pixels = np.c_[(x + 1) / 2 * W, (1 - y) / 2 * H]
+    return (pixels, -p[:, 2]) if with_distance else pixels
+
+
+def render_rgb(items, lims, elev=24, azim=-58, size=(9, 9), distance=None, with_depth=False):
+    import pyrender, trimesh
+    centre, pose = camera_pose(lims, elev, azim, distance)
     sc = pyrender.Scene(bg_color=[1, 1, 1, 1], ambient_light=[0.25, 0.25, 0.25])
     for m, c in items:
         mesh = m.to_mesh(); v = np.asarray(mesh.vert_properties)[:, :3]; f = np.asarray(mesh.tri_verts)
@@ -50,17 +69,14 @@ def render_rgb(items, lims, elev=24, azim=-58, size=(9, 9), distance=None):
         tm = trimesh.Trimesh(v, f, process=False)
         mat = pyrender.MetallicRoughnessMaterial(baseColorFactor=list(c) + [1.0], metallicFactor=0.0, roughnessFactor=0.8)
         sc.add(pyrender.Mesh.from_trimesh(tm, material=mat, smooth=False))
-    e, a = np.radians(elev), np.radians(azim); d = distance or span * 2.6
-    eye = centre + d * np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
-    pose = look_at(eye, centre)
-    sc.add(pyrender.PerspectiveCamera(yfov=np.radians(30)), pose=pose)
+    sc.add(pyrender.PerspectiveCamera(yfov=CAMERA_FIELD_OF_VIEW), pose=pose)
     for le, la, inten in ((50, azim - 40, 2.2), (20, azim + 70, 1.0), (-40, azim + 180, 0.6)):
         le, la = np.radians(le), np.radians(la)
         sc.add(pyrender.DirectionalLight(intensity=inten), pose=look_at(centre + 100 * np.array([np.cos(le) * np.cos(la), np.cos(le) * np.sin(la), np.sin(le)]), centre))
     W, H = int(size[0] * 110), int(size[1] * 110)
     col, depth = pyrender.OffscreenRenderer(W, H).render(sc)
     col = col.copy(); col[depth == 0] = 255   # background white
-    return col
+    return (col, depth) if with_depth else col
 
 
 def arrow(tip, direction, length=22.0, radius=1.6):
@@ -72,42 +88,6 @@ def arrow(tip, direction, length=22.0, radius=1.6):
     R = np.eye(3) + s_ * K + (1 - c_) * K @ K if s_ > 1e-9 else (np.eye(3) if c_ > 0 else np.diag([1.0, -1.0, -1.0]))   # straight down: turn over
     T = np.zeros((3, 4)); T[:, :3] = R; T[:, 3] = np.asarray(tip) - R @ [0, 0, length]
     return (shaft + head).transform(T)
-
-
-def assembly_picture(path, builder, panels, whites, blacks):
-    """Numbered steps drawn from the same assembly path checks.py sweeps (modular_cube.assembly_steps): parts already in
-    place grey, the moving part in its colour ASSEMBLY_TRAVEL mm out along its normal, an arrow for the way it goes."""
-    from modular_cube import assembly_steps, ASSEMBLY_TRAVEL, outward
-    GREY, RED, dark = (0.78, 0.78, 0.78), (0.85, 0.15, 0.15), (0.12, 0.12, 0.12)
-    steps = assembly_steps(panels, builder.clips)
-    captions = {'bottom': 'Bottom: lay it\ndown, inside up', 'left': 'Left (tripod thread)\nstraight in', 'right': 'Right: the same',
-                'back': 'Back: its clip\nclicks onto bottom', 'top': 'Top: its clip\nclicks onto back', 'front': 'Front last: 2 clips\nclick onto left, right'}
-    beside = {'left': (0, 0, 1), 'right': (0, 0, 1), 'back': (0, 0, 1), 'front': (0, 0, 1), 'top': (0, -1, 0), 'bottom': (0, -1, 0)}
-    cells = []
-    # step 1: the clips go into their slots first (shown on the front panel), each pushed along its frame's +u
-    clip_items = [(whites['front'], TINT['front']), (blacks['front'], dark)]
-    for c in steps[-1]['clips']:
-        u = c['frame'][:, 0]; moved = c['solid'].translate((-u * 14.0).tolist())
-        mid = (np.array(moved.bounding_box()[:3]) + np.array(moved.bounding_box()[3:])) / 2
-        clip_items += [(moved, CLIP), (arrow(mid + u * 13.0, u, 10, 0.9), RED)]
-    cells.append(('1. Clips into slots:\n2 front, 1 back, 1 top', clip_items, [(-20, 102), (-25, 40), (-15, 97)], 30, 65))
-    for i, st in enumerate(steps):
-        f = st['panel']; off = st['out'] * ASSEMBLY_TRAVEL
-        items = [(m, GREY) for m in st['placed']]
-        items += [(whites[f].translate(off.tolist()), TINT[f]), (blacks[f].translate(off.tolist()), dark)]
-        items += [(c['solid'].translate(off.tolist()), CLIP) for c in st['clips']]
-        centre = np.full(3, 41.0) + st['out'] * (41.0 + ASSEMBLY_TRAVEL)
-        side = np.array(beside[f], float) * 52.0   # arrow drawn beside the panel, along the path, so no panel hides it
-        if i: items.append((arrow(centre + side - st['out'] * 16, -st['out'], 22, 2.0), RED))   # the first panel is just laid down
-        cells.append((f'{i + 2}. ' + captions[f], items, [(-25, 107), (-25, 107), (-25, 125)], 26, -58))
-    fig, axs = plt.subplots(4, 2, figsize=(10, 21))
-    for ax, (cap, items, lims, el, az) in zip(axs.flat, cells):
-        ax.imshow(render_rgb([x for x in items if not x[0].is_empty()], lims, el, az, size=(5, 4.4))); ax.axis('off')
-        ax.set_title(cap, fontsize=24, loc='left')
-    for ax in list(axs.flat)[len(cells):]: ax.axis('off')
-    axs.flat[-1].text(0.02, 0.5, 'Take apart in reverse:\nfront first (coin in\nthe notch), then top,\nback, right, left.\n\nArrows: the way each\npart moves. Grey: parts\nalready in place.', fontsize=24, va='center')
-    fig.suptitle('How to put the cube together', fontsize=30, weight='bold')
-    plt.tight_layout(rect=[0, 0, 1, 0.97]); plt.savefig(path, dpi=100); plt.close(fig)
 
 
 def filled_outline(ax, cross_section, colour, mirror_about_x=None, **style):
@@ -183,13 +163,6 @@ if __name__ == '__main__':
           [(-5, 87)] * 3, title='Assembled: six separate panels (tinted per panel)')
     scene('pictures/1b_assembled_back.png', [(simp[f], TINT[f]) for f in FACES] + [(blacks[f], dark) for f in FACES],
           [(-5, 87)] * 3, elev=-28, azim=128, title='Assembled, seen from below-behind (thread face = left)')
-    off = 32
-    ex = []
-    for f in FACES:
-        d = (np.array(OUT[f]) * off).tolist()
-        ex += [(simp[f].translate(d), TINT[f]), (blacks[f].translate(d), dark), (clips[f].translate(d), CLIP)]
-    scene('pictures/2_exploded.png', ex, [(-40, 122)] * 3, elev=20, azim=-62,
-          title='Exploded: every panel comes straight off outward (clips dark grey)')
     inside = ('left', 'right', 'back', 'bottom')
     scene('pictures/3_inside.png', [(simp[f], TINT[f]) for f in inside] + [(blacks[f], dark) for f in inside] + [(clips[f], CLIP) for f in inside],
           [(-5, 87)] * 3, elev=52, azim=-90, title='Inside, front and top removed: fins in loops on every edge,\nclip from back to bottom, ridges for the front clips')
@@ -224,5 +197,4 @@ if __name__ == '__main__':
         b = np.array(clip.bounding_box()); plate.append((clip.translate([270 - b[0], 14 * k - b[1], -b[2]]), CLIP))
     scene('pictures/6b_print_plate_3d.png', plate, [(-5, 305), (-5, 180), (0, 20)], elev=38, azim=-75, size=(11, 7),
           title='As printed: every joint feature rises straight up from the inner face; 6 flat clips (2 spare)')
-    assembly_picture('pictures/0_assembly_steps.png', builder, panels, whites, blacks)
     print(sorted(os.listdir('pictures')))
