@@ -10,7 +10,7 @@ joint holes was the slow part.
 ![Assembled cube, each panel tinted a different colour](pictures/1_assembled.png)
 
 ## Why six panels instead of one folding net
-The original folding cube (`original/folding_cube_82mm.3mf`) prints as one flat net whose six faces are joined by thin
+The original folding cube (`original/folding_cube_82mm.3mf`, made with [AprilFold](https://github.com/muayad-chalabi/aprilfold)) prints as one flat net whose six faces are joined by thin
 plastic hinges that you fold up. The hinges are the weak point: every unfold and refold bends them again, and they
 do not survive being taken apart and refolded many times. This version keeps the same outside (the same 54 markers on
 the same faces, the same tripod thread) and replaces the hinges with rigid joints.
@@ -315,9 +315,11 @@ above counts only the joint features, above the 3 mm inner face.
   same assembly path `checks.py` checks. `coupons.py`: fit test.
 - `old_design/`: the previous T-key model, kept so `checks.py` can show the new check rejects it.
 
-## Credits
-The marker layout, the two-colour print settings and the 1/4"-20 tripod thread come from the original folding cube,
-`original/folding_cube_82mm.3mf` (Bambu Studio project, made 3 Dec 2026). It is very probably from
-[AprilFold](https://github.com/muayad-chalabi/aprilfold) (MIT License), which builds on
-[aprilcube](https://github.com/younghyopark/aprilcube) by Younghyo Park (MIT License); **this still has to be confirmed
-before the repository is made public.**
+## Credits and licence
+This is a remix of a folding marker cube made with [AprilFold](https://github.com/muayad-chalabi/aprilfold) by the
+aprilfold contributors, which builds on [aprilcube](https://github.com/younghyopark/aprilcube) by Younghyo Park. The
+original cube, `original/folding_cube_82mm.3mf` (a Bambu Studio project made with AprilFold on 3 Dec 2026), gives this
+one its marker layout, its two-colour print settings and its 1/4\"-20 tripod thread. Both projects are MIT licensed. If
+you use the markers for pose detection in research, please cite aprilcube as its README asks.
+
+This repository is MIT licensed too: see `LICENSE`, which keeps the aprilcube and AprilFold copyright notices.
